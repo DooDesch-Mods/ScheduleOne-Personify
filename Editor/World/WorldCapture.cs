@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using DooDesch.Compat;
 using MelonLoader;
 using UnityEngine;
 using Il2CppScheduleOne.DevUtilities;
@@ -156,7 +157,9 @@ namespace Personify.Editor.World
 
             foreach (NPCEnterableBuilding b in UnityEngine.Object.FindObjectsOfType<NPCEnterableBuilding>(true))
             {
-                if (b == null || string.IsNullOrWhiteSpace(b.BuildingName) || HiddenBuildings.Contains(b.BuildingName)) continue;
+                // 0.4.7 names it BuildingName; 0.4.8 keeps that serialized value in _legacyName and localizes Name.
+                string name = GameCompat.Get<string>(b, "_legacyName", "BuildingName");
+                if (b == null || string.IsNullOrWhiteSpace(name) || HiddenBuildings.Contains(name)) continue;
                 Vector3 at = b.transform.position;
                 var doors = b.Doors;
                 StaticDoor door = null, usable = null;
@@ -168,8 +171,8 @@ namespace Personify.Editor.World
                 }
                 door = usable ?? door;
                 if (door != null) at = door.AccessPoint != null ? door.AccessPoint.position : door.transform.position;
-                if (usable == null) Core.Log?.Msg($"[world] '{b.BuildingName}' has no door an NPC can use - not offered for schedules.");
-                w.Places.Add(new Place { Kind = "building", Name = b.BuildingName, X = at.x, Y = at.y, Z = at.z, NoDoor = usable == null });
+                if (usable == null) Core.Log?.Msg($"[world] '{name}' has no door an NPC can use - not offered for schedules.");
+                w.Places.Add(new Place { Kind = "building", Name = name, X = at.x, Y = at.y, Z = at.z, NoDoor = usable == null });
                 buildings++;
             }
 

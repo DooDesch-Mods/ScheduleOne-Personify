@@ -21,7 +21,7 @@
 ![Personnel](https://img.shields.io/badge/Personnel-2.9.2+-yellow)
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de) [![Polyfill](https://polyfill.doomods.com/badge/personify.svg)](https://polyfill.doomods.com/mod/personify)
 
-[![MLVScan Personify.dll](https://mlvscan.com/attestations/att_FdtbiKvnq_89L9gbrFuOL7Ll/badge.svg)](https://mlvscan.com/attestations/att_FdtbiKvnq_89L9gbrFuOL7Ll)
+[![MLVScan Personify.dll](https://mlvscan.com/attestations/att_wfQlW5EIE7UiCPHjuFJRDNFP/badge.svg)](https://mlvscan.com/attestations/att_wfQlW5EIE7UiCPHjuFJRDNFP)
 
 ![The new editor next to an NPC from it in town](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Personify/main/docs/img/header.jpg)
 

@@ -3,6 +3,15 @@
 All notable changes to Personify are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [2.6.0] - 2026-12-07
+
+### Added
+
+- Town map on the Relations tab: every NPC's face at home, with lines between NPCs who know each other.
+- Click a face on the map to connect it with your NPC, or click again to remove the connection.
+- Residents view: each house shows how many NPCs live there, and who they are.
+- The map fills in after you load a save once.
+
 ## [2.5.0] - 2026-12-07
 
 ### Added

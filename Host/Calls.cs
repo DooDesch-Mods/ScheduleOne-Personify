@@ -23,7 +23,7 @@ namespace Personify.Host
 
             On("app.init", _ => new JObject
             {
-                ["lang"] = L10n.Language.StartsWith("de", StringComparison.OrdinalIgnoreCase) ? "de" : "en",
+                ["lang"] = L10n.Language,
                 ["strings"] = EditorHost.Strings(),
                 ["expert"] = EditorHost.Expert,
                 ["personnelVersion"] = GameData.PersonnelVersion() ?? "",

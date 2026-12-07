@@ -1668,6 +1668,7 @@ function fmtDate(utc) {
   const p = n => String(n).padStart(2, '0');
   const hm = p(d.getHours()) + ':' + p(d.getMinutes());
   if (st.lang === 'de') return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + hm;
+  if (['fr', 'es', 'it', 'pt'].includes(st.lang)) return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + hm;
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + hm;
 }
 

@@ -14,7 +14,7 @@ namespace Personify.Host
         internal const string MapImage = "personify-map";
         private static bool _mapSent;
 
-        internal static void Reset() => _mapSent = false;
+        internal static void Reset() { _mapSent = false; _town = null; }
 
         internal static JObject Catalog()
         {
@@ -83,6 +83,60 @@ namespace Personify.Host
                 })),
                 ["vehicles"] = new JArray(w.Vehicles.Select(v => new JObject { ["code"] = v.Code, ["label"] = v.Label })),
             };
+        }
+
+        private static JObject _town;
+        private static DateTime _townStamp;
+
+        /// <summary>
+        /// Every town NPC with home, map point, connections and mugshot from the last loaded save, for the Relations
+        /// map. Mugshots reach the page as s1://town-&lt;stamp&gt;-&lt;id&gt;; the stamp changes with each capture.
+        /// </summary>
+        internal static JObject Town()
+        {
+            if (!File.Exists(TownData.File)) return new JObject { ["hasTown"] = false };
+            DateTime stamp;
+            try { stamp = File.GetLastWriteTimeUtc(TownData.File); }
+            catch (Exception e) { Core.Log.Error("[town] reading the time of " + TownData.File + " failed: " + e.Message); return new JObject { ["hasTown"] = false }; }
+            if (_town != null && stamp == _townStamp) return _town;
+
+            var t = TownData.Load();
+            if (t == null) return new JObject { ["hasTown"] = false };
+            string tag = stamp.Ticks.ToString("x");
+            int sent = 0, missing = 0;
+            var list = new JArray();
+            foreach (var n in t.Npcs)
+            {
+                string face = null;
+                if (!string.IsNullOrEmpty(n.Face))
+                {
+                    string file = Path.Combine(TownData.FacesDir, n.Face);
+                    try
+                    {
+                        if (File.Exists(file))
+                        {
+                            string name = "town-" + tag + "-" + n.Id;
+                            EditorHost.PublishImage(name, File.ReadAllBytes(file));
+                            face = "s1://" + name;
+                            sent++;
+                        }
+                        else missing++;
+                    }
+                    catch (Exception e) { missing++; Core.Log.Warning($"[town] mugshot {file} could not be read: {e.Message}"); }
+                }
+                var o = new JObject
+                {
+                    ["id"] = n.Id, ["name"] = n.Name, ["region"] = n.Region,
+                    ["x"] = n.X, ["z"] = n.Z, ["conns"] = new JArray(n.Connections.ToArray<object>()),
+                };
+                if (n.Home != null) o["home"] = n.Home;
+                if (face != null) o["face"] = face;
+                list.Add(o);
+            }
+            _town = new JObject { ["hasTown"] = true, ["capturedUtc"] = t.CapturedUtc, ["npcs"] = list };
+            _townStamp = stamp;
+            Core.Log.Msg($"[town] {t.Npcs.Count} town NPC(s) sent to the page, {sent} mugshot(s), {missing} missing.");
+            return _town;
         }
 
         internal static JObject Ground(JObject a)

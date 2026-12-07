@@ -655,5 +655,21 @@
   "Installed. The look changes on the next save load.": "已安装。外观会在下次加载存档时改变。",
   "Installed. Personnel did not load this NPC.": "已安装。Personnel 没有加载这个 NPC。",
   "Installed. {0} is not in this world.": "已安装。{0} 不在这个世界中。",
-  "Installed. The look could not be applied. See the log.": "已安装。无法应用外观，请查看日志。"
+  "Installed. The look could not be applied. See the log.": "已安装。无法应用外观，请查看日志。",
+  "Residents": "住户",
+  "Open in the editor": "在编辑器中打开",
+  "Load a save once to see the town.": "加载一次存档即可查看小镇。",
+  "{n} NPCs have no home.": "{n} 个 NPC 没有住处。",
+  "Point at a house to see who lives there.": "指向一栋房子即可查看住户。",
+  "Open one NPC to connect.": "只打开一个 NPC 才能连接。",
+  "Click a face to connect or disconnect.": "点击头像即可连接或断开。",
+  "1 connection": "1 个连接",
+  "{n} connections": "{n} 个连接",
+  "lives in {place}": "住在 {place}",
+  "no home": "无住处",
+  "{name} lives in {region}. The game only keeps connections inside one region.": "{name} 住在 {region}。游戏只保留同一地区内的连接。",
+  "Connection to {name} removed.": "已移除与 {name} 的连接。",
+  "Connected with {name}.": "已与 {name} 连接。",
+  "1 resident": "1 位住户",
+  "{n} residents": "{n} 位住户"
 }

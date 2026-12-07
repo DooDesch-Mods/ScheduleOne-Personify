@@ -109,6 +109,28 @@
     vehicles: [{ code: 'shitbox', label: 'Shitbox' }, { code: 'veeper', label: 'Veeper' }, { code: 'bruiser', label: 'Bruiser' }],
   };
 
+  // The town as the game capture leaves it: homes, map points and connections. North Apartments is full on purpose.
+  const TOWN = (() => {
+    const at = { 'Motel Office': [-120, 60], 'Taco Ticklers': [-40, 30], 'Hyland Bank': [60, -10], 'North Apartments': [-60, 110] };
+    const n = (id, name, region, home, conns, xz) => {
+      const p = xz || at[home];
+      return { id, name, region, home: home || undefined, x: p[0], z: p[1], conns };
+    };
+    const list = [
+      n('jessi_waters', 'Jessi Waters', 'Northtown', 'North Apartments', ['kyle_cooley', 'donna_martin']),
+      n('kyle_cooley', 'Kyle Cooley', 'Northtown', 'North Apartments', ['jessi_waters', 'benji_coleman']),
+      n('benji_coleman', 'Benji Coleman', 'Northtown', 'Motel Office', ['kyle_cooley', 'albert_hoover']),
+      n('albert_hoover', 'Albert Hoover', 'Northtown', null, ['benji_coleman'], [-10, 70]),
+      n('donna_martin', 'Donna Martin', 'Northtown', 'Taco Ticklers', ['jessi_waters']),
+      n('chloe_bowers', 'Chloe Bowers', 'Westville', 'Motel Office', ['ray_hoffman']),
+      n('ray_hoffman', 'Ray Hoffman', 'Downtown', 'Hyland Bank', ['chloe_bowers', 'zara_knox']),
+      n('zara_knox', 'Zara Knox', 'Docks', null, ['ray_hoffman'], [150, -90]),
+    ];
+    const first = ['Ana', 'Ben', 'Cleo', 'Dan', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivo', 'Jo', 'Kai', 'Liv', 'Moe', 'Nia'];
+    first.forEach((f, i) => list.push(n('tenant_' + i, f + ' Tenant', 'Northtown', 'North Apartments', i > 0 ? ['tenant_' + (i - 1)] : ['jessi_waters'])));
+    return { hasTown: true, capturedUtc: '2026-12-07T19:00:00Z', npcs: list };
+  })();
+
   const look = (gender, skin, hair, hairColor, top, bottom, shoes, mouth) => ({
     gender, height: 0.98, weight: 0.4, skinColor: skin, hairPath: hair, hairColor,
     leftEyeLidColor: skin, rightEyeLidColor: skin,
@@ -433,6 +455,7 @@
     'stage.rect': () => ({ ok: true }),
     'stage.mode': () => ({ ok: true }),
     'world.map': () => MAP,
+    'world.town': () => TOWN,
     'world.ground': a => {
       const region = a.x < -80 ? 'Westville' : a.z > 40 ? 'Northtown' : a.x > 100 ? 'Docks' : 'Downtown';
       return { ok: true, x: a.x, y: 1, z: a.z, region, walkable: true };

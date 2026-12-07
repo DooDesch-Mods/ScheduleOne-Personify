@@ -655,5 +655,21 @@
   "Installed. The look changes on the next save load.": "インストール済み。見た目は次回のセーブデータ読み込み時に変わります。",
   "Installed. Personnel did not load this NPC.": "インストール済み。PersonnelはこのNPCを読み込めませんでした。",
   "Installed. {0} is not in this world.": "インストール済み。{0}はこの世界にありません。",
-  "Installed. The look could not be applied. See the log.": "インストール済み。見た目を適用できませんでした。ログを確認してください。"
+  "Installed. The look could not be applied. See the log.": "インストール済み。見た目を適用できませんでした。ログを確認してください。",
+  "Residents": "住人",
+  "Open in the editor": "エディターで開く",
+  "Load a save once to see the town.": "街を表示するには一度セーブデータを読み込んでください。",
+  "{n} NPCs have no home.": "{n}人のNPCに家がありません。",
+  "Point at a house to see who lives there.": "家にカーソルを合わせると住人が表示されます。",
+  "Open one NPC to connect.": "つなぐにはNPCを1人だけ開いてください。",
+  "Click a face to connect or disconnect.": "顔をクリックするとつなぐか解除します。",
+  "1 connection": "つながり1件",
+  "{n} connections": "つながり{n}件",
+  "lives in {place}": "{place}に住んでいる",
+  "no home": "家なし",
+  "{name} lives in {region}. The game only keeps connections inside one region.": "{name}は{region}に住んでいます。ゲームは同じ地域内のつながりだけを残します。",
+  "Connection to {name} removed.": "{name}とのつながりを解除しました。",
+  "Connected with {name}.": "{name}とつなぎました。",
+  "1 resident": "住人1人",
+  "{n} residents": "住人{n}人"
 }

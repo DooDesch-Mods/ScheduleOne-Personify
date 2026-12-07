@@ -240,6 +240,7 @@ namespace Personify.Host
             On("catalog.world", _ => WorldBridge.Catalog());
             On("catalog.effects", _ => GameData.Effects());
             On("world.map", _ => WorldBridge.Map());
+            On("world.town", _ => WorldBridge.Town());
             On("world.ground", a => WorldBridge.Ground(Obj(a)));
 
             On("install", _ =>

@@ -655,5 +655,21 @@
   "Installed. The look changes on the next save load.": "Instalado. El look cambia en la próxima carga de partida.",
   "Installed. Personnel did not load this NPC.": "Instalado. Personnel no cargó este NPC.",
   "Installed. {0} is not in this world.": "Instalado. {0} no está en este mundo.",
-  "Installed. The look could not be applied. See the log.": "Instalado. El look no se pudo aplicar. Mira el log."
+  "Installed. The look could not be applied. See the log.": "Instalado. El look no se pudo aplicar. Mira el log.",
+  "Residents": "Residentes",
+  "Open in the editor": "Abrir en el editor",
+  "Load a save once to see the town.": "Carga una partida una vez para ver la ciudad.",
+  "{n} NPCs have no home.": "{n} NPC no tienen hogar.",
+  "Point at a house to see who lives there.": "Señala una casa para ver quién vive allí.",
+  "Open one NPC to connect.": "Abre un solo NPC para conectarlo.",
+  "Click a face to connect or disconnect.": "Un clic en una cara conecta o desconecta.",
+  "1 connection": "1 conexión",
+  "{n} connections": "{n} conexiones",
+  "lives in {place}": "vive en {place}",
+  "no home": "sin hogar",
+  "{name} lives in {region}. The game only keeps connections inside one region.": "{name} vive en {region}. El juego solo mantiene conexiones dentro de una región.",
+  "Connection to {name} removed.": "Conexión con {name} eliminada.",
+  "Connected with {name}.": "Conectado con {name}.",
+  "1 resident": "1 residente",
+  "{n} residents": "{n} residentes"
 }

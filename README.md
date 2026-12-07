@@ -45,7 +45,8 @@
   samples and addiction; dealers and suppliers get their own panels.
 - **Routine.** Click the town map to set where the NPC starts the day and where it goes: go inside,
   sit, hang out, or drive to a car park in its own car. The whole day shows on a 24 h strip.
-- **Relations.** Pick the NPCs that know yours and how the player unlocks them.
+- **Relations.** Pick the NPCs that know yours and how the player unlocks them. The town map shows who
+  knows whom (click a face to connect) and who lives in which house.
 - **Test.** Pick a save; the game restarts into it and puts you right next to your NPC.
 - **Phone app.** In a loaded save, jump to an NPC, set its start point or a route stop where you
   stand, and see a look change on the live NPC.

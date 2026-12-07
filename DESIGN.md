@@ -202,6 +202,9 @@ A near-black world in opaque steps, lit by three signal colours that each mean e
 ### Route Colours
 Route steps on the day timeline carry a fixed data palette by step kind, muted so the neon selection edge stays loudest: walk #3A4A6A, stay in building #4A3A5E, sit #2E5450, location action or dialogue #5A4A2A, vending/ATM/slot machine #5A2E3A, drive to car park #2E4A5A, deal #2E5A3A. Map places use #8A8F9E (generic), #B48CE6 (building), #6FA8E6 (car park), #5FD09A (seat).
 
+### Region Colours
+The Beziehungen map colours face edges and connection lines by region, in the same muted range: Northtown #6FA8E6, Westville #E08A6E, Downtown #C9B98A, Docks #6FC7C7, Suburbia #A88FE0, Uptown #9FB86A, unknown #8A8F9E. The open NPC and its lines take `neon`, its contacts a `neon-text` edge; a connection across two regions is drawn in `amber`, because the game drops it on load. House pins in the residents view are rounded map pins with a house icon and the resident count; a house with a project NPC gets a `neon` edge.
+
 ### Named Rules
 **The Three Signals Rule.** Cash green, neon and amber each carry one meaning and are never used for decoration. If a colour is not acting, live or warning, the element is light text on a dark step.
 
@@ -230,7 +233,7 @@ Route steps on the day timeline carry a fixed data palette by step kind, muted s
 
 ## Layout
 
-The editor is a 1920x1080 (and other 16:9/16:10) full-screen layer. Panels are absolutely placed with 16px margins: the side list is 320px wide, the fields panel 460px, both full height. The stage is the space between them (left 352px, right 492px); dragging there turns the NPC, the wheel zooms. On the Alltag tab the stage becomes a glass-framed town map that ends 112px above the bottom so the pipeline bar never covers it. The pipeline bar floats 32px above the bottom edge, centred over the stage.
+The editor is a 1920x1080 (and other 16:9/16:10) full-screen layer. Panels are absolutely placed with 16px margins: the side list is 320px wide, the fields panel 460px, both full height. The stage is the space between them (left 352px, right 492px); dragging there turns the NPC, the wheel zooms. On the Alltag and Beziehungen tabs the stage becomes a glass-framed town map that ends 112px above the bottom so the pipeline bar never covers it. The pipeline bar floats 32px above the bottom edge, centred over the stage.
 
 The start page is a padded column (40px 48px 32px) on the backdrop: wordmark and tagline, then a two-column body with 28px between the crew wall (448px project cards in a wrapping grid with 16px gaps) and the 420px installed-packs panel.
 

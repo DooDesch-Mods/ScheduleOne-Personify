@@ -36,6 +36,8 @@
     "refresh": "refresh-cw",
     "remix": "git-fork",
     "heart": "heart",
-    "download": "download"
+    "download": "download",
+    "house": "house",
+    "users": "users-round"
   }
 }

@@ -413,6 +413,35 @@ textarea.inp { height: 72px; padding: 9px 12px; }
 .mbt.mu { color: var(--mu); }
 .mbh { font-size: 14px; font-weight: 700; color: var(--neontx); }
 
+/* Relations map: faces at their homes, lines between connected NPCs, house pins with resident counts. */
+.nline { position: absolute; transform-origin: 0 50%; }
+.face.npin { position: absolute; width: 24px; height: 24px; border-radius: 7px; border: 2px solid #8A8F9E; }
+.face.npin .fi { font-size: 9px; }
+.face.npin.rel { border-color: var(--neontx); }
+.face.npin.on { width: 32px; height: 32px; border-radius: 9px; border-color: var(--neon); }
+.face.npin.on .fi { font-size: 11px; }
+.hpin { position: absolute; flex-direction: row; align-items: center; justify-content: center; gap: 4px; width: 46px; height: 26px; border-radius: 13px; background-color: var(--s3); border: 2px solid var(--tx); color: var(--tx); }
+.hpin .lu { width: 14px; height: 14px; }
+.hpn { font-size: 12px; font-weight: 800; }
+.hpin.own { border-color: var(--neon); }
+.hpin.open { background-color: var(--neonbg); }
+.hpin.on { background-color: var(--neon); color: #16051A; }
+.hpin.on .lu { color: #16051A; }
+.mlegend { position: absolute; left: 12px; bottom: 12px; flex-direction: row; flex-wrap: wrap; gap: 14px; padding: 8px 12px; border-radius: 10px; background-color: var(--glass); }
+.mlg { flex-direction: row; align-items: center; gap: 6px; font-size: 12px; color: var(--mu); }
+.mlgd { width: 10px; height: 10px; border-radius: 5px; }
+.hpop { position: fixed; width: 320px; padding: 12px; gap: 8px; border-radius: 12px; background-color: var(--s1); box-shadow: 0 18px 40px rgba(0, 0, 0, .55); }
+.hph { flex-direction: row; align-items: center; gap: 8px; min-height: 32px; }
+.hph .lu { color: var(--mu); }
+.hpt { min-width: 0; font-size: 15px; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.hpc { font-size: 12px; color: var(--mu); white-space: nowrap; flex: none; }
+.hpl { max-height: 352px; overflow-y: auto; gap: 4px; }
+.hpr { flex-direction: row; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; border-radius: 10px; background-color: var(--s2); flex: none; transition: background-color 120ms; }
+.hpr.own:hover { background-color: var(--s3); }
+.hpr.on { background-color: var(--neonbg); }
+.face.sm { width: 32px; height: 32px; border-radius: 8px; }
+.face.sm .fi { font-size: 11px; }
+
 /* ---------- dialogs, menus, toasts ---------- */
 
 .scrim, .mscrim { position: fixed; left: 0; top: 0; right: 0; bottom: 0; }

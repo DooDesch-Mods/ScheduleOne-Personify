@@ -52,7 +52,7 @@ namespace Personify
         // The World tab's map comes out of a loaded save; see Editor.World.WorldCapture.
         public override void OnSceneWasInitialized(int buildIndex, string sceneName)
         {
-            if (sceneName == "Main") Editor.World.WorldCapture.OnMainScene();
+            if (sceneName == "Main") { Editor.World.WorldCapture.OnMainScene(); Editor.World.TownCapture.OnMainScene(); }
         }
 
         public override void OnSceneWasUnloaded(int buildIndex, string sceneName)

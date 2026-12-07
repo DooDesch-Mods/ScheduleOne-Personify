@@ -618,5 +618,21 @@
   "Gold pistol": "Goldene Pistole",
   "Revolver": "Revolver",
   "Shotgun": "Schrotflinte",
-  "Taser": "Taser"
+  "Taser": "Taser",
+  "Residents": "Bewohner",
+  "Open in the editor": "Im Editor öffnen",
+  "Load a save once to see the town.": "Lade einmal einen Spielstand, um die Stadt zu sehen.",
+  "{n} NPCs have no home.": "{n} NPCs haben kein Zuhause.",
+  "Point at a house to see who lives there.": "Zeig auf ein Haus, um seine Bewohner zu sehen.",
+  "Open one NPC to connect.": "Öffne einen einzelnen NPC zum Verbinden.",
+  "Click a face to connect or disconnect.": "Ein Klick auf ein Gesicht verbindet oder trennt.",
+  "1 connection": "1 Verbindung",
+  "{n} connections": "{n} Verbindungen",
+  "lives in {place}": "wohnt in {place}",
+  "no home": "kein Zuhause",
+  "{name} lives in {region}. The game only keeps connections inside one region.": "{name} wohnt in {region}. Das Spiel behält nur Verbindungen innerhalb einer Gegend.",
+  "Connection to {name} removed.": "Verbindung zu {name} entfernt.",
+  "Connected with {name}.": "Mit {name} verbunden.",
+  "1 resident": "1 Bewohner",
+  "{n} residents": "{n} Bewohner"
 }

@@ -123,7 +123,7 @@ const st = {
   projects: [], packs: [], importable: [],
   project: null, problems: [], install: 'not_installed', canUndo: false, canRedo: false,
   selection: [], active: null, area: 'look',
-  look: null, world: null, map: null, effects: null,
+  look: null, world: null, map: null, town: null, effects: null,
   faces: {},                // NPC id -> s1:// picture of the open project
   wall: {},                 // project folder -> [{ id, name, face }] for the start screen
 };
@@ -135,6 +135,7 @@ const ui = {
   step: -1,                 // selected schedule step
   problemsOpen: false,
   pending: {},              // variant lists with an empty row the player has not written yet
+  net: { mode: 'links', hover: null, home: null, pinned: false },  // Relations map: view, hovered NPC, shown and held house
 };
 
 const AREAS = [['look', T('Look')], ['role', T('Role')], ['routine', T('Routine')], ['relations', T('Relations')]];
@@ -241,6 +242,7 @@ function afterWrite(changes) {
   const touches = p => changes.some(c => c.path === p || c.path.indexOf(p + '.') === 0);
   if (touches('name')) renderList();
   if (ui.screen === 'editor' && st.area === 'routine' && (touches('schedule') || touches('spawn'))) drawMapOverlay();
+  if (ui.screen === 'editor' && st.area === 'relations' && (touches('relationships') || touches('name'))) drawMapOverlay();
 }
 
 function applyDelta(d) {
@@ -664,6 +666,7 @@ function boot() {
 function goStart() {
   ui.screen = 'start';
   ui.pick = null;
+  closeHomePop();
   E = null;
   previewOf = null;
   setStageMode('none');
@@ -1473,6 +1476,7 @@ function openProject(folder) {
   st.world = call('catalog.world') || { hasWorld: false, buildings: [], regions: [], npcs: [], items: [] };
   st.effects = call('catalog.effects') || [];
   st.map = null;
+  st.town = null;
   st.faces = {};
   // The host forgets the shown NPC when a project opens; the page must ask again even for the same id.
   previewOf = null;
@@ -1970,6 +1974,9 @@ function testDialog() {
 
 let stageMode = null;
 let previewOf = null;
+
+// Routine draws the NPC's day on the town map, Relations draws the town's network on it.
+const mapArea = () => st.area === 'routine' || st.area === 'relations';
 let stageRectSent = '';
 
 function setStageMode(m) {
@@ -1981,7 +1988,8 @@ function setStageMode(m) {
 
 function renderStage() {
   if (!E) return;
-  const routine = st.area === 'routine';
+  const routine = mapArea();
+  if (st.area !== 'relations') closeHomePop();
   setStageMode(routine ? 'none' : 'preview');
   setCls(E.stage, 'map', routine);
   if (!routine && st.active && previewOf !== st.active) {
@@ -2017,7 +2025,7 @@ function watchStageBox() {
   const key = Math.round(r.width) + 'x' + Math.round(r.height);
   if (key === stageBox) return;
   stageBox = key;
-  if (st.area === 'routine' && mapNodes) { mapNodes.fitted = false; layoutMap(); }
+  if (mapArea() && mapNodes) { mapNodes.fitted = false; layoutMap(); }
 }
 
 // Drag on the stage turns the preview (or pans the map), the wheel zooms.
@@ -2031,20 +2039,20 @@ function wireStage() {
   });
   s.addEventListener('pointermove', e => {
     ptr.lx = e.clientX; ptr.ly = e.clientY;
-    if (st.area === 'routine' && mapNodes) hoverMap(e.clientX, e.clientY);
+    if (mapArea() && mapNodes) hoverMap(e.clientX, e.clientY);
     if (!ptr.down || !(e.buttons & 1)) return;
     const dx = e.clientX - ptr.x;
     const dy = e.clientY - ptr.y;
     ptr.x = e.clientX; ptr.y = e.clientY;
     if (Math.abs(e.clientX - ptr.sx) + Math.abs(e.clientY - ptr.sy) > 4) ptr.moved = true;
     if (!ptr.moved) return;
-    if (st.area === 'routine') panMap(dx, dy);
+    if (mapArea()) panMap(dx, dy);
     else if (dx) call('preview.rotate', round(dx * 0.6, 1));
   });
   s.addEventListener('pointerup', e => {
     const wasDown = ptr.down;
     ptr.down = false;
-    if (wasDown && !ptr.moved && st.area === 'routine') mapClick(e.clientX, e.clientY);
+    if (wasDown && !ptr.moved && mapArea()) mapClick(e.clientX, e.clientY);
     settleMap();
   });
   s.addEventListener('lostpointercapture', () => { ptr.down = false; settleMap(); });
@@ -2052,7 +2060,7 @@ function wireStage() {
     const d = wheelDir(e);
     if (e.preventDefault) e.preventDefault();
     if (!d) return;
-    if (st.area === 'routine') zoomMap(d);
+    if (mapArea()) zoomMap(d);
     else call('preview.zoom', d);
   });
 }
@@ -2088,6 +2096,8 @@ function buildMap() {
   const ov = el('div', 'mapov');
   wrap.appendChild(ov);
   const bar = el('div', 'mapbar');
+  // The stage captures the pointer on pointerdown for dragging; the bar's own buttons must keep their clicks.
+  bar.addEventListener('pointerdown', e => { if (e.stopPropagation) e.stopPropagation(); });
   wrap.appendChild(bar);
   E.stage.appendChild(wrap);
   mapNodes = { wrap, img, ov, bar, fitted: false };
@@ -2232,6 +2242,7 @@ function drawMapOverlay() {
   ov.replaceChildren();
   panOff.x = 0; panOff.y = 0;
   ov.style.transform = 'translate(0px, 0px)';
+  if (st.area === 'relations') { drawNet(); return; }
   const n = npcById(st.active);
   if (!n) return;
   const pts = [];
@@ -2287,6 +2298,7 @@ function drawMapBar(hoverText) {
   if (!mapNodes) return;
   const bar = mapNodes.bar;
   bar.replaceChildren();
+  if (st.area === 'relations') { netBar(bar, hoverText); return; }
   if (ui.pick) {
     const what = ui.pick.what === 'spawn' ? t('Click the map to set the start point.')
       : pickNeedsPlace(ui.pick) ? t('Click a marked place.') : t('Click the map to set the point.');
@@ -2303,6 +2315,7 @@ function drawMapBar(hoverText) {
 
 let hoverKey = '';
 function hoverMap(cx, cy) {
+  if (st.area === 'relations') { netHover(cx, cy); return; }
   if (!ui.pick || !mapNodes) return;
   const r = rectOf(E.stage);
   if (!r) return;
@@ -2321,6 +2334,7 @@ function mapClick(cx, cy) {
   if (!r) return;
   const sx = cx - r.x;
   const sy = cy - r.y;
+  if (st.area === 'relations') { netClick(sx, sy); return; }
   if (!ui.pick) {
     // Without a pick a click on a pin selects its step.
     let best = null;
@@ -2371,6 +2385,402 @@ function applyPick(pick, at) {
   else if (s.type === 'sit' && at.place) { s.seatSetPath = at.place.name; delete s.seatSet; }
   else s.position = [at.x, at.y, at.z];
   writeSchedule(steps, pick.index);
+}
+
+/* --- map (Relations): who knows whom, who lives where --- */
+
+// One colour per region, muted like the route colours so neon (selected) and amber (warning) stay loudest.
+const REGION_COLORS = { Northtown: '#6FA8E6', Westville: '#E08A6E', Downtown: '#C9B98A', Docks: '#6FC7C7', Suburbia: '#A88FE0', Uptown: '#9FB86A' };
+const regionColor = r => REGION_COLORS[r] || '#8A8F9E';
+// A resident is whoever is home at 3:00, the same NPCs that answer a knock at night.
+const NIGHT_MINUTE = 180;
+const PIN = 24;
+const PIN_ACTIVE = 32;
+const SPREAD = 14;
+
+function loadTown() {
+  if (st.town) return st.town;
+  st.town = call('world.town') || { hasTown: false };
+  if (!Array.isArray(st.town.npcs)) st.town.npcs = [];
+  if (!st.town.hasTown) console.log('[personify] no town capture yet - the Relations map shows only this project');
+  return st.town;
+}
+
+function clockMinutes(s) {
+  const m = /^(\d{1,2}):?(\d{2})$/.exec(String(s === undefined || s === null ? '' : s).trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+}
+
+// A project NPC's home: the building of the stay that covers the night, else its dealer home.
+function homeOf(n) {
+  for (const s of Array.isArray(n.schedule) ? n.schedule : []) {
+    if (s.type !== 'stayInBuilding' || !s.building) continue;
+    const a = clockMinutes(s.time);
+    const e = a + (Number(s.duration) || 0);
+    if (a < 0) continue;
+    if ((NIGHT_MINUTE >= a && NIGHT_MINUTE < e) || (NIGHT_MINUTE + 1440 >= a && NIGHT_MINUTE + 1440 < e)) return s.building;
+  }
+  return (n.dealer && n.dealer.home) || null;
+}
+
+// Where a project NPC is drawn: its home's door, its start point, else the first place of its day.
+function pointOf(n, home) {
+  const b = home ? placeByName('building', home) : null;
+  if (b) return { x: b.x, z: b.z };
+  const sp = n.spawn;
+  if (sp && typeof sp.x === 'number' && typeof sp.z === 'number') return { x: sp.x, z: sp.z };
+  for (const s of Array.isArray(n.schedule) ? n.schedule : []) { const p = stepPoint(s); if (p) return p; }
+  return null;
+}
+
+const regionAtCache = {};
+function regionOfOwn(n, pt) {
+  if (n.spawn && n.spawn.region) return n.spawn.region;
+  if (!pt) return '';
+  const key = Math.round(pt.x) + ',' + Math.round(pt.z);
+  if (regionAtCache[key] === undefined) {
+    const g = call('world.ground', { x: round(pt.x), z: round(pt.z) });
+    regionAtCache[key] = (g && g.region) || '';
+    if (!g) console.warn('[personify] world.ground gave no region for ' + key);
+  }
+  return regionAtCache[key];
+}
+
+// Everyone on the map: the captured town, with this project's NPCs taken live from the project. A captured list
+// never names a project NPC, so a connection removed here does not come back from the last save.
+function townModel() {
+  const town = loadTown();
+  const own = new Map();
+  for (const n of npcs()) if (!n.replaces) own.set(n.id, n);
+  const meta = {};
+  for (const w of (st.world && st.world.npcs) || []) meta[w.id] = w;
+  const people = [];
+  const byId = {};
+  for (const c of town.npcs) {
+    if (own.has(c.id)) continue;
+    const w = meta[c.id] || {};
+    const p = {
+      id: c.id, name: c.name || c.id, region: c.region || '', home: c.home || null, x: c.x, z: c.z,
+      face: c.face || null, own: false, role: w.role || '', source: w.source || 'vanilla',
+      conns: (c.conns || []).filter(x => !own.has(x)),
+    };
+    people.push(p); byId[p.id] = p;
+  }
+  for (const n of own.values()) {
+    const home = homeOf(n);
+    const pt = pointOf(n, home);
+    const conns = ((n.relationships && n.relationships.connections) || []).filter(x => typeof x === 'string' && x.trim());
+    const p = {
+      id: n.id, name: n.name || n.id, region: regionOfOwn(n, pt), home, x: pt ? pt.x : null, z: pt ? pt.z : null,
+      face: st.faces[n.id] || null, own: true, role: roleOf(n), source: '', conns,
+    };
+    people.push(p); byId[p.id] = p;
+  }
+  const edges = [];
+  const seen = new Set();
+  for (const p of people) {
+    p.links = 0;
+    for (const q of p.conns) {
+      const o = byId[q];
+      if (!o || o.id === p.id) continue;
+      const k = p.id < o.id ? p.id + '|' + o.id : o.id + '|' + p.id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      edges.push({ a: p, b: o, cross: !!(p.region && o.region && p.region !== o.region) });
+    }
+  }
+  for (const e of edges) { e.a.links++; e.b.links++; }
+  return { people, byId, edges };
+}
+
+// Faces of one house fan out on a golden-angle spiral around its door, own NPCs first.
+function layoutPeople(m) {
+  const groups = {};
+  for (const p of m.people) {
+    delete p.sx; delete p.sy;
+    if (typeof p.x !== 'number' || typeof p.z !== 'number') continue;
+    const k = p.home ? 'h:' + p.home : 'p:' + Math.round(p.x / 3) + ':' + Math.round(p.z / 3);
+    (groups[k] = groups[k] || []).push(p);
+  }
+  for (const k in groups) {
+    const g = groups[k].sort((a, b) => (b.own - a.own) || String(a.name).localeCompare(String(b.name)));
+    const c = w2s(g[0].x, g[0].z);
+    g.forEach((p, i) => {
+      if (g.length === 1) { p.sx = c.x; p.sy = c.y; return; }
+      const r = SPREAD * Math.sqrt(i + 0.5);
+      const a = i * 2.39996;
+      p.sx = c.x + r * Math.cos(a);
+      p.sy = c.y + r * Math.sin(a);
+    });
+  }
+}
+
+function lineEl(ax, ay, bx, by, width, color) {
+  const len = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+  const ln = el('div', 'nline');
+  ln.style.left = Math.round(ax) + 'px';
+  ln.style.top = Math.round(ay - width / 2) + 'px';
+  ln.style.width = Math.round(len) + 'px';
+  ln.style.height = width + 'px';
+  ln.style.backgroundColor = color;
+  ln.style.transform = 'rotate(' + round(Math.atan2(by - ay, bx - ax) * 180 / Math.PI, 1) + 'deg)';
+  return ln;
+}
+
+function drawNet() {
+  const m = townModel();
+  mapNodes.town = m;
+  mapNodes.pins = [];
+  mapNodes.homes = [];
+  if (ui.net.mode === 'homes') drawHomes(m);
+  else drawLinks(m);
+  drawLegend(m);
+  drawMapBar();
+}
+
+function drawLinks(m) {
+  const ov = mapNodes.ov;
+  layoutPeople(m);
+  const act = multi() ? null : st.active;
+  const focus = ui.net.hover || act;
+  const related = new Set();
+  for (const e of m.edges) {
+    if (e.a.id === focus) related.add(e.b.id);
+    if (e.b.id === focus) related.add(e.a.id);
+  }
+  for (const e of m.edges) {
+    if (e.a.sx === undefined || e.b.sx === undefined) continue;
+    const mine = !!focus && (e.a.id === focus || e.b.id === focus);
+    const col = e.cross ? '#E8B24E' : mine ? '#E04AE6' : regionColor(e.a.region);
+    const ln = lineEl(e.a.sx, e.a.sy, e.b.sx, e.b.sy, mine ? 3 : 2, col);
+    ln.style.opacity = focus ? (mine ? '1' : '0.16') : '0.55';
+    mapNodes.ov.appendChild(ln);
+  }
+  const rank = p => (p.id === act ? 3 : p.id === focus ? 2 : related.has(p.id) ? 1 : 0);
+  const shown = m.people.filter(p => p.sx !== undefined).sort((a, b) => rank(a) - rank(b));
+  for (const p of shown) {
+    const size = p.id === act ? PIN_ACTIVE : PIN;
+    const pin = faceEl(p.name, p.face, 'npin' + (p.id === act ? ' on' : related.has(p.id) ? ' rel' : '') + (p.own ? ' own' : ''));
+    pin.id = 'np-' + p.id;
+    pin.style.left = Math.round(p.sx - size / 2) + 'px';
+    pin.style.top = Math.round(p.sy - size / 2) + 'px';
+    if (p.id !== act && !related.has(p.id)) pin.style.borderColor = regionColor(p.region);
+    if (focus && p.id !== focus && !related.has(p.id)) pin.style.opacity = '0.4';
+    ov.appendChild(pin);
+    mapNodes.pins.push(p);
+  }
+}
+
+function drawHomes(m) {
+  const ov = mapNodes.ov;
+  const homes = {};
+  for (const p of m.people) if (p.home) (homes[p.home] = homes[p.home] || []).push(p);
+  for (const name in homes) {
+    const list = homes[name].sort((a, b) => (b.own - a.own) || String(a.name).localeCompare(String(b.name)));
+    const place = placeByName('building', name);
+    const at = place ? { x: place.x, z: place.z } : { x: list[0].x, z: list[0].z };
+    if (typeof at.x !== 'number' || typeof at.z !== 'number') continue;
+    const q = w2s(at.x, at.z);
+    const mine = list.some(p => p.id === st.active);
+    const pin = el('div', 'hpin' + (list.some(p => p.own) ? ' own' : '') + (mine ? ' on' : '') + (ui.net.home === name ? ' open' : ''));
+    pin.appendChild(icon('house'));
+    pin.appendChild(el('div', 'hpn', String(list.length)));
+    pin.style.left = Math.round(q.x - 23) + 'px';
+    pin.style.top = Math.round(q.y - 13) + 'px';
+    ov.appendChild(pin);
+    mapNodes.homes.push({ name, label: (place && place.label) || name, list, sx: q.x, sy: q.y });
+  }
+  const shown = mapNodes.homes.find(h => h.name === ui.net.home);
+  if (shown) showHomePop(shown); else closeHomePop();
+}
+
+function drawLegend(m) {
+  const regions = [];
+  for (const p of m.people) if (p.region && regions.indexOf(p.region) < 0) regions.push(p.region);
+  if (!regions.length) return;
+  regions.sort();
+  const lg = el('div', 'mlegend');
+  for (const r of regions) {
+    const it = el('div', 'mlg');
+    const dot = el('div', 'mlgd');
+    dot.style.backgroundColor = regionColor(r);
+    it.appendChild(dot);
+    it.appendChild(el('div', null, r));
+    lg.appendChild(it);
+  }
+  mapNodes.ov.appendChild(lg);
+}
+
+function netBar(bar, hoverText) {
+  const m = mapNodes.town;
+  bar.appendChild(segEl([['links', t('Connections')], ['homes', t('Residents')]], ui.net.mode, v => {
+    ui.net.mode = v;
+    ui.net.hover = null;
+    ui.net.home = null;
+    ui.net.pinned = false;
+    closeHomePop();
+    drawMapOverlay();
+  }));
+  let text = hoverText;
+  if (!text) {
+    if (!loadTown().hasTown) text = t('Load a save once to see the town.');
+    else if (ui.net.mode === 'homes') {
+      const homeless = m ? m.people.filter(p => !p.home).length : 0;
+      text = homeless ? t('{n} NPCs have no home.', { n: homeless }) : t('Point at a house to see who lives there.');
+    } else text = multi() ? t('Open one NPC to connect.') : t('Click a face to connect or disconnect.');
+  }
+  bar.appendChild(el('div', 'mbt' + (hoverText ? '' : ' mu'), text));
+  bar.appendChild(el('div', 'sp'));
+  bar.appendChild(btn(t('Fit'), 'xs', () => { mapNodes.fitted = false; layoutMap(); }));
+}
+
+function pinAt(sx, sy) {
+  let best = null;
+  let bd = 15 * 15;
+  for (const p of (mapNodes && mapNodes.pins) || []) {
+    const d = (p.sx - sx) * (p.sx - sx) + (p.sy - sy) * (p.sy - sy);
+    if (d <= bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
+function homeAt(sx, sy) {
+  let best = null;
+  let bd = 22 * 22;
+  for (const h of (mapNodes && mapNodes.homes) || []) {
+    const d = (h.sx - sx) * (h.sx - sx) + (h.sy - sy) * (h.sy - sy);
+    if (d <= bd) { bd = d; best = h; }
+  }
+  return best;
+}
+
+function netHover(cx, cy) {
+  if (!mapNodes || ptr.down) return;
+  const r = rectOf(E.stage);
+  if (!r) return;
+  const sx = cx - r.x;
+  const sy = cy - r.y;
+  if (ui.net.mode === 'homes') {
+    if (ui.net.pinned) return;
+    const h = homeAt(sx, sy);
+    const name = h ? h.name : null;
+    if (name === ui.net.home) return;
+    ui.net.home = name;
+    drawMapOverlay();
+    return;
+  }
+  const p = pinAt(sx, sy);
+  const id = p ? p.id : null;
+  if (id === ui.net.hover) return;
+  ui.net.hover = id;
+  drawMapOverlay();
+  if (p) drawMapBar(personLine(p));
+}
+
+function personLine(p) {
+  const parts = [p.name];
+  if (p.region) parts.push(p.region);
+  parts.push(p.links === 1 ? t('1 connection') : t('{n} connections', { n: p.links }));
+  parts.push(p.home ? t('lives in {place}', { place: placeLabel(p.home) }) : t('no home'));
+  return parts.join(' · ');
+}
+
+function placeLabel(name) {
+  const pl = placeByName('building', name);
+  return (pl && pl.label) || name;
+}
+
+function netClick(sx, sy) {
+  const m = mapNodes && mapNodes.town;
+  if (!m) return;
+  if (ui.net.mode === 'homes') {
+    const h = homeAt(sx, sy);
+    ui.net.home = h ? h.name : null;
+    ui.net.pinned = !!h;
+    drawMapOverlay();
+    return;
+  }
+  const p = pinAt(sx, sy);
+  if (!p) return;
+  if (multi() || !st.active) { toast(t('Open one NPC to connect.'), 'info'); return; }
+  if (p.id === st.active) return;
+  const me = m.byId[st.active];
+  const n = npcById(st.active);
+  if (!me || !n) { console.warn('[personify] connect click without an open NPC on the map'); return; }
+  const linked = m.edges.some(e => (e.a.id === me.id && e.b.id === p.id) || (e.b.id === me.id && e.a.id === p.id));
+  if (!linked && me.region && p.region && me.region !== p.region) {
+    toast(t('{name} lives in {region}. The game only keeps connections inside one region.', { name: p.name, region: p.region }), 'warn');
+    return;
+  }
+  const mine = ((n.relationships && n.relationships.connections) || []).filter(x => typeof x === 'string' && x.trim());
+  if (linked) {
+    // The link can be listed on either side: here, or on the other NPC when it is in this project too.
+    if (mine.indexOf(p.id) >= 0) {
+      const next = mine.filter(x => x !== p.id);
+      write([next.length ? { path: 'relationships.connections', value: next } : { path: 'relationships.connections', unset: true }], { ids: [me.id] });
+    }
+    const other = p.own ? npcById(p.id) : null;
+    const theirs = other ? ((other.relationships && other.relationships.connections) || []) : [];
+    if (other && theirs.indexOf(me.id) >= 0) {
+      const next = theirs.filter(x => x !== me.id);
+      write([next.length ? { path: 'relationships.connections', value: next } : { path: 'relationships.connections', unset: true }], { ids: [p.id] });
+    }
+    console.log('[personify] map: ' + me.id + ' disconnected from ' + p.id);
+    toast(t('Connection to {name} removed.', { name: p.name }), 'ok');
+  } else {
+    write([{ path: 'relationships.connections', value: mine.concat([p.id]) }], { ids: [me.id] });
+    console.log('[personify] map: ' + me.id + ' connected to ' + p.id);
+    toast(t('Connected with {name}.', { name: p.name }), 'ok');
+  }
+  renderFields();
+}
+
+// The residents card lives on the page, not in the stage, so the stage's drag and click do not reach its rows.
+let homePop = null;
+function closeHomePop() {
+  if (homePop) { homePop.remove(); homePop = null; }
+}
+
+function showHomePop(h) {
+  closeHomePop();
+  const r = rectOf(E.stage);
+  if (!r) return;
+  const pop = el('div', 'hpop');
+  const head = el('div', 'hph');
+  head.appendChild(icon('house'));
+  head.appendChild(el('div', 'hpt grow', h.label));
+  head.appendChild(el('div', 'hpc', h.list.length === 1 ? t('1 resident') : t('{n} residents', { n: h.list.length })));
+  if (ui.net.pinned) head.appendChild(ibtn('close', t('Close'), () => { ui.net.pinned = false; ui.net.home = null; closeHomePop(); drawMapOverlay(); }, 'ghost sm'));
+  pop.appendChild(head);
+  const list = el('div', 'hpl');
+  for (const p of h.list) {
+    const row = el('div', 'hpr' + (p.own ? ' own' : '') + (p.id === st.active ? ' on' : ''));
+    row.appendChild(faceEl(p.name, p.face, 'sm'));
+    const tx = el('div', 'lrt');
+    tx.appendChild(el('div', 'lrn', p.name));
+    const role = p.role ? roleLabel(p.role) : '';
+    const from = p.own ? t('This project') : p.source && p.source !== 'vanilla' ? p.source : t('Schedule I');
+    tx.appendChild(el('div', 'lrs', role ? role + ' · ' + from : from));
+    row.appendChild(tx);
+    if (p.own && p.id !== st.active) {
+      row.addEventListener('click', () => { console.log('[personify] map: open ' + p.id + ' from ' + h.name); setActive(p.id); });
+      tip(row, t('Open in the editor'));
+    }
+    list.appendChild(row);
+  }
+  pop.appendChild(list);
+  // Beside the pin, inside the stage; it flips left near the right edge.
+  const w = 320;
+  const rows = Math.min(h.list.length, 8);
+  const hgt = 56 + rows * 44;
+  let left = r.x + h.sx + 26;
+  if (left + w > r.x + r.width - 8) left = r.x + h.sx - 26 - w;
+  let top = r.y + h.sy - 28;
+  top = Math.max(r.y + 64, Math.min(r.y + r.height - hgt - 8, top));
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.round(top) + 'px';
+  document.body.appendChild(pop);
+  homePop = pop;
 }
 
 /* ---------- fields panel ---------- */
@@ -3739,6 +4149,7 @@ function back() {
   if (closeDialog()) return true;
   if (ui.problemsOpen) { ui.problemsOpen = false; renderFoot(); return true; }
   if (ui.pick) { ui.pick = null; drawMapOverlay(); renderFields(); return true; }
+  if (ui.net.pinned) { ui.net.pinned = false; ui.net.home = null; closeHomePop(); drawMapOverlay(); return true; }
   if (ui.screen === 'editor') { goStart(); return true; }
   return false;
 }

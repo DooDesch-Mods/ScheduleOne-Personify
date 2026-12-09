@@ -14,3 +14,6 @@ Mods/
 # OS
 Thumbs.db
 .DS_Store
+
+# Test run output
+tests/out/

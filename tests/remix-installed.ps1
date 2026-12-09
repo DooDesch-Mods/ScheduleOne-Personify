@@ -90,9 +90,10 @@ try {
     Check 'card added to the game' ([bool]$installed.ok) "code $($installed.code), $($installed.name)"
     $name = [string]$installed.name
 
-    # The card's row on the start screen, then its remix button.
+    # The card's row on the start screen, then its remix button. The Cards tab draws only the rows in its window, so
+    # the window moves to the row first; the other rows are then hidden so nothing else sits under the click.
     $null = Eval "goStart(); setStartTab('cards'); 'ok'"
-    $mark = Eval "(() => { const r = Array.from(document.querySelectorAll('.krow')).find(r => (r.textContent||'').toUpperCase().includes('$($installed.code)'.toUpperCase())); if (!r) return 'no row'; const b = r.querySelectorAll('.ib'); if (b.length < 2) return b.length + ' button(s)'; b[0].id = 'remixcheck'; for (const s of Array.from(r.parentNode.children)) if (s !== r) s.style.display = 'none'; return 'marked'; })()"
+    $mark = Eval "(() => { const want = '$($installed.code)'.toUpperCase(); const find = () => Array.from(document.querySelectorAll('.krow')).find(r => (r.textContent||'').toUpperCase().includes(want)); if (!find()) for (const v of lists) { if (!document.body.contains(v.box)) continue; const i = v.items.findIndex(it => it && it.c && String(it.c.code || '').toUpperCase() === want); if (i >= 0) v.reveal(i); } const r = find(); if (!r) return 'no row'; const b = r.querySelectorAll('.ib'); if (b.length < 2) return b.length + ' button(s)'; b[0].id = 'remixcheck'; const row = r.parentNode.className === 'kwrap' ? r.parentNode : r; for (const s of Array.from(row.parentNode.children)) if (s !== row) s.style.display = 'none'; return 'marked'; })()"
     Check 'installed card row has a remix button' ($mark -eq 'marked') $mark
     $before = @((EvalJson "JSON.stringify(call('projects.list').map(p => p.folder))"))
     $clicked = $mark -eq 'marked' -and (HoverClick '#remixcheck')

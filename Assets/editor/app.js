@@ -203,6 +203,7 @@ function packTarget(path) {
 // { path, value } or { path, unset:true }. `live` marks an intermediate value while a slider or colour is dragged.
 function write(changes, opt) {
   opt = opt || {};
+  if (!changes || changes.length === 0) { console.warn('[personify] write ignored, nothing to change'); return false; }
   if (!st.project) { console.warn('[personify] write ignored, no project open'); return false; }
   const ids = opt.pack ? [] : (opt.ids || targets());
   if (!opt.pack && ids.length === 0) { console.warn('[personify] write ignored, no NPC selected'); return false; }
@@ -362,16 +363,34 @@ function selectEl(options, value, onChange, opts) {
   return s;
 }
 
+// Sideload's picker reports `change` only when it is closed; when the control leaves the page first (a redraw of the
+// fields) no `change` comes, and the throttled live value can be an older one. So the colour is also committed
+// once the picking stops for a moment, and every value is committed once (issue #96).
+const COLOR_SETTLE_MS = 400;
 function colorEl(value, onLive, onCommit) {
   const c = el('input', 'col');
   c.setAttribute('type', 'color');
   c.value = hex6(value);
   let last = 0;
+  let sent = hex6(value).toUpperCase();
+  let pending = null;
+  let timer = null;
+  const commit = v => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    pending = null;
+    if (!v || v === sent) return;
+    sent = v;
+    onCommit(v);
+  };
   c.addEventListener('input', e => {
+    const v = valueOf(e).toUpperCase();
     const now = Date.now();
-    if (onLive && now - last > 120) { last = now; onLive(valueOf(e).toUpperCase()); }
+    if (onLive && now - last > 120) { last = now; onLive(v); }
+    pending = v;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { if (pending) commit(pending); }, COLOR_SETTLE_MS);
   });
-  c.addEventListener('change', e => onCommit(valueOf(e).toUpperCase()));
+  c.addEventListener('change', e => commit(valueOf(e).toUpperCase()));
   return c;
 }
 
@@ -522,7 +541,9 @@ function closeMenu() { if (!menuNode) return false; menuNode.remove(); menuNode 
 /* ---------- windowed list ---------- */
 
 // Sideload does not virtualise lists and a page cannot read a scroll offset, so a long list scrolls through its own
-// window: fixed row height, the rows that fit are built, the wheel and a drawn scrollbar move the window.
+// window: the rows that fit are built, the wheel and a drawn scrollbar move the window. Every row is o.rowH high,
+// or o.heightOf(item) when the rows differ (the window then moves by whole rows). o.onWidth(w) hears the list's
+// width once it is known and when it changes; o.onOff(off) hears the first shown row after each draw.
 const lists = new Set();
 function vlist(o) {
   const box = el('div', 'vl' + (o.cls ? ' ' + o.cls : ''));
@@ -532,10 +553,33 @@ function vlist(o) {
   bar.appendChild(thumb);
   box.appendChild(rows);
   box.appendChild(bar);
-  const v = { box, items: [], off: 0, h: 0 };
-  const fit = () => Math.max(1, Math.floor((v.h || o.guess || 480) / o.rowH));
+  const v = { box, items: [], off: 0, h: 0, w: 0 };
+  const H = () => v.h || o.guess || 480;
+  const hOf = it => (o.heightOf ? o.heightOf(it) : o.rowH);
+  // Rows that fit from row `from` on; at least one, so a row taller than the window still shows.
+  const fitFrom = from => {
+    if (!o.heightOf) return Math.max(1, Math.floor(H() / o.rowH));
+    let sum = 0, n = 0;
+    for (let i = from; i < v.items.length; i++) {
+      sum += hOf(v.items[i]);
+      if (sum > H() && n > 0) break;
+      n++;
+    }
+    return Math.max(1, n);
+  };
+  const fit = () => fitFrom(v.off);
+  // The last first-row at which the window is still full.
+  const maxOff = () => {
+    if (!o.heightOf) return Math.max(0, v.items.length - fit());
+    let sum = 0;
+    for (let i = v.items.length - 1; i >= 0; i--) {
+      sum += hOf(v.items[i]);
+      if (sum > H()) return Math.min(v.items.length - 1, i + 1);
+    }
+    return 0;
+  };
   v.clamp = () => {
-    const max = Math.max(0, v.items.length - fit());
+    const max = maxOff();
     if (v.off > max) v.off = max;
     if (v.off < 0) v.off = 0;
   };
@@ -547,31 +591,45 @@ function vlist(o) {
     const end = Math.min(v.items.length, v.off + n);
     for (let i = v.off; i < end; i++) {
       const r = o.build(v.items[i], i);
-      r.style.height = o.rowH + 'px';
+      r.style.height = hOf(v.items[i]) + 'px';
       rows.appendChild(r);
     }
-    const over = v.items.length > n;
+    const over = v.off > 0 || end < v.items.length;
     bar.style.display = over ? 'flex' : 'none';
     if (over) {
       thumb.style.height = Math.max(6, n / v.items.length * 100) + '%';
       thumb.style.top = (v.off / v.items.length * 100) + '%';
     }
+    if (o.onOff) o.onOff(v.off);
   };
   v.set = (items, keep) => { v.items = items; if (!keep) v.off = 0; v.draw(); };
   v.scrollBy = d => { const before = v.off; v.off += d; v.clamp(); if (v.off !== before) v.draw(); };
   v.reveal = i => {
-    const n = fit();
     if (i < 0) return;
-    if (i < v.off) v.off = i; else if (i >= v.off + n) v.off = i - n + 1;
+    if (i < v.off) v.off = i;
+    else if (i >= v.off + fit()) { v.off = i; while (v.off > 0 && fitFrom(v.off - 1) > i - v.off + 1) v.off--; }
     v.draw();
   };
   v.check = () => {
     const r = rectOf(box);
-    if (r && r.height && Math.abs(r.height - v.h) > 1) { v.h = r.height; v.draw(); }
+    if (!r) return;
+    const hc = r.height && Math.abs(r.height - v.h) > 1;
+    const wc = r.width && Math.abs(r.width - v.w) > 1;
+    if (hc) v.h = r.height;
+    if (wc) v.w = r.width;
+    if (wc && o.onWidth) o.onWidth(v.w);
+    else if (hc) v.draw();
+  };
+  // A wheel notch moves about 150 px: three plain rows, one tall row.
+  const wheelRows = d => {
+    if (!o.heightOf) return 3;
+    let sum = 0, n = 0;
+    for (let i = d > 0 ? v.off : v.off - 1; i >= 0 && i < v.items.length && sum < 150; i += d > 0 ? 1 : -1) { sum += hOf(v.items[i]); n++; }
+    return Math.max(1, n);
   };
   box.addEventListener('wheel', e => {
     const d = wheelDir(e);
-    if (d) v.scrollBy(d * 3);
+    if (d) v.scrollBy(d * wheelRows(d));
     if (e.preventDefault) e.preventDefault();
   });
   let drag = null;
@@ -674,7 +732,10 @@ function goStart() {
   st.packs = call('packs.list') || [];
   st.wall = call('faces.wall') || {};
   tpl.list = null;
-  loadCards();
+  // The card file list feeds the tab count and is cheap; the rest waits for the Cards or NPC Vault tab.
+  cards.exports = call('cards.exports') || [];
+  cards.stale = true;
+  if (ui.startTab !== 'projects') loadCards();
   if (ui.startTab === 'vault' && !cards.list && !cards.loading) { loadVault(false); return; }
   renderStart();
 }
@@ -683,6 +744,7 @@ const START_TABS = [['projects', T('Projects')], ['cards', T('Cards')], ['vault'
 function setStartTab(id) {
   ui.startTab = id;
   console.log('[personify] start tab ' + id);
+  if (id !== 'projects' && cards.stale) loadCards();
   if (id === 'vault' && !cards.list && !cards.loading) { loadVault(false); return; }
   renderStart();
 }
@@ -757,7 +819,8 @@ function renderStart() {
     wh.appendChild(btn(t('Card folder'), null, () => openCardFolder('import'), 'folder'));
   } else renderVaultBar(wh);
   wall.appendChild(wh);
-  const sc = el('div', 'scroll');
+  // The Cards tab scrolls its own window (vlist); the others scroll the box.
+  const sc = el('div', ui.startTab === 'cards' ? 'vhost' : 'scroll');
   if (ui.startTab === 'cards') renderCardsTab(sc);
   else if (ui.startTab === 'vault') renderVaultTab(sc);
   else renderProjectsTab(sc);
@@ -944,6 +1007,12 @@ const cards = {
   pics: {},                 // vault code -> its tile's picture box, filled in place when the picture arrives
   reqs: {},                 // request id -> callback for "vault.reply"
   exporting: null,          // NPC id while a card is being made
+  stale: true,              // installed cards, folders and vault state need a reload before the Cards or Vault tab
+  thumbUrl: {},             // exported card path -> s1:// thumbnail
+  thumbAsked: {},           // exported card path -> asked for, answer pending
+  thumbPics: {},            // exported card path -> its tile's picture box, filled in place when the picture arrives
+  off: 0,                   // first shown row of the Cards tab, kept across redraws of the start screen
+  cols: 0,                  // card tiles per row in the Cards tab, from the list's width
 };
 let reqSeq = 0;
 
@@ -960,7 +1029,38 @@ function loadCards() {
   if (!Array.isArray(cards.installed)) { console.warn('[personify] cards.installed answered ' + JSON.stringify(cards.installed)); cards.installed = []; }
   cards.folders = call('cards.folders');
   cards.vault = call('vault.state');
+  cards.stale = false;
 }
+
+// Small pictures of exported cards, asked for only by the tiles being drawn. The host answers the ones it already
+// shows at once and sends the rest as "cards.thumbs".
+function wantThumbs(paths) {
+  const miss = paths.filter(p => !cards.thumbUrl[p] && !cards.thumbAsked[p]);
+  if (!miss.length) return;
+  for (const p of miss) cards.thumbAsked[p] = true;
+  const r = call('cards.thumbs', miss);
+  if (!r || r.ok === false) { console.warn('[personify] cards.thumbs answered ' + JSON.stringify(r)); return; }
+  for (const p in r.ready || {}) if (r.ready[p]) cards.thumbUrl[p] = r.ready[p];
+}
+
+host.on('cards.thumbs', p => {
+  const x = parsePayload(p, 'cards.thumbs');
+  if (!x) return;
+  let shown = 0, failed = 0;
+  for (const path in x) {
+    if (!x[path]) { failed++; continue; }
+    cards.thumbUrl[path] = x[path];
+    const pic = cards.thumbPics[path];
+    if (!pic || !document.body.contains(pic)) continue;
+    const i = el('img');
+    i.setAttribute('src', x[path]);
+    // Sideload's replaceChildren drops its arguments, so clear first and append.
+    pic.replaceChildren();
+    pic.appendChild(i);
+    shown++;
+  }
+  console.log('[personify] ' + Object.keys(x).length + ' card thumbnail(s) arrived, ' + shown + ' shown, ' + failed + ' failed');
+});
 
 function roleName(r) { return t(ROLE_NAMES[r] || ROLE_NAMES.townsfolk); }
 
@@ -989,56 +1089,104 @@ function restartNote(box) {
 
 /* --- start screen: Cards --- */
 
+// Both card lists scroll through one window (see vlist): a player with a hundred cards had thousands of boxes on the
+// page, and Sideload lays out the whole page again on every change (issue #95). Row heights match the CSS: a tile
+// row is a card tile (392) plus the grid gap, an installed card row is a krow plus 8 px, 19 px more per tag line.
+const CARD_ROW_H = 410, CARD_COL_W = 216 + 18, KROW_H = 68, KTAG_H = 19, CGH_H = 44, QUIET_H = 44;
+
+function cardItems(cols) {
+  const items = [{ kind: 'head', text: t('Your cards') }];
+  if (cards.exports.length === 0) items.push({ kind: 'quiet', text: t('No cards yet. Open an NPC and choose Make card.') });
+  for (let i = 0; i < cards.exports.length; i += cols) items.push({ kind: 'tiles', list: cards.exports.slice(i, i + cols) });
+  items.push({ kind: 'head', text: t('Cards in your game') });
+  if (cards.installed.length === 0) items.push({ kind: 'quiet', text: t('No cards in your game. Card pictures in the card folder are added at the next start.') });
+  for (const c of cards.installed) items.push({ kind: 'inst', c });
+  return items;
+}
+
+const cardTags = c => (c.basedOn ? 1 : 0) + (c.replaces ? 1 : 0);
+
+function cardItemHeight(it) {
+  if (it.kind === 'tiles') return CARD_ROW_H;
+  if (it.kind === 'inst') return KROW_H + KTAG_H * cardTags(it.c);
+  return it.kind === 'head' ? CGH_H : QUIET_H;
+}
+
+function exportTile(x) {
+  const tile = cardTile(cards.thumbUrl[x.path] || x.thumb, x.name, (x.code ? x.code.toUpperCase() + ' · ' : '') + x.sizeKb + ' KB', null);
+  cards.thumbPics[x.path] = tile.pic;
+  const acts = el('div', 'cacts');
+  acts.appendChild(btn(t('Add to my game'), 'sm', () => installCardFile(x.path), 'install'));
+  const mb = ibtn('more', t('More'), () => openMenu(mb, [
+    { label: t('Publish to NPC Vault'), icon: 'publish', run: () => publishCard(x) },
+    { label: t('Remix as new project'), icon: 'remix', run: () => remixCard(x.path) },
+    { label: t('Show in folder'), icon: 'folder', run: () => openCardFolder('exports') },
+  ]), 'ghost');
+  acts.appendChild(mb);
+  tile.appendChild(acts);
+  return tile;
+}
+
 function renderCardsTab(sc) {
   restartNote(sc);
-  sc.appendChild(el('div', 'cgh', t('Your cards')));
-  if (cards.exports.length === 0) {
-    sc.appendChild(el('div', 'quiet', t('No cards yet. Open an NPC and choose Make card.')));
-  } else {
-    const grid = el('div', 'grid cgrid');
-    for (const x of cards.exports) {
-      const tile = cardTile(x.url, x.name, (x.code ? x.code.toUpperCase() + ' · ' : '') + x.sizeKb + ' KB', null);
-      const acts = el('div', 'cacts');
-      acts.appendChild(btn(t('Add to my game'), 'sm', () => installCardFile(x.path), 'install'));
-      const mb = ibtn('more', t('More'), () => openMenu(mb, [
-        { label: t('Publish to NPC Vault'), icon: 'publish', run: () => publishCard(x) },
-        { label: t('Remix as new project'), icon: 'remix', run: () => remixCard(x.path) },
-        { label: t('Show in folder'), icon: 'folder', run: () => openCardFolder('exports') },
-      ]), 'ghost');
-      acts.appendChild(mb);
-      tile.appendChild(acts);
-      grid.appendChild(tile);
-    }
-    sc.appendChild(grid);
-  }
+  cards.thumbPics = {};
+  // Tiles per row from the list's width; until it is known, from the window (the packs panel takes 420 + 28).
+  const guessCols = () => Math.max(1, Math.floor(((innerWidth || 1920) - 96 - 448 - 10 + 18) / CARD_COL_W));
+  let cols = cards.cols || guessCols();
+  const list = vlist({
+    cls: 'cards', heightOf: cardItemHeight, guess: Math.max(300, (innerHeight || 1080) - 260),
+    onOff: off => { cards.off = off; },
+    onWidth: w => {
+      const n = Math.max(1, Math.floor((w - 10 + 18) / CARD_COL_W));
+      cards.cols = n;
+      if (n === cols) { list.draw(); return; }
+      // Keep the first shown card in view when the row length changes.
+      const first = list.items[list.off];
+      const at = first && first.kind === 'tiles' ? cards.exports.indexOf(first.list[0]) : -1;
+      cols = n;
+      list.set(cardItems(cols), true);
+      if (at >= 0) list.reveal(1 + Math.floor(at / cols));
+    },
+    build: it => {
+      if (it.kind === 'head') return el('div', 'cgh vrow', it.text);
+      if (it.kind === 'quiet') return el('div', 'quiet vrow', it.text);
+      if (it.kind === 'tiles') {
+        wantThumbs(it.list.map(x => x.path));
+        const row = el('div', 'grid cgrid crow');
+        for (const x of it.list) row.appendChild(exportTile(x));
+        return row;
+      }
+      const wrap = el('div', 'kwrap');
+      wrap.appendChild(installedRow(it.c));
+      return wrap;
+    },
+  });
+  list.off = cards.off || 0;
+  list.set(cardItems(cols), true);
+  sc.appendChild(list.box);
+}
 
-  sc.appendChild(el('div', 'cgh', t('Cards in your game')));
-  if (cards.installed.length === 0) {
-    sc.appendChild(el('div', 'quiet', t('No cards in your game. Card pictures in the card folder are added at the next start.')));
-    return;
-  }
-  for (const c of cards.installed) {
-    const r = el('div', 'krow');
-    const tx = el('div', 'pt');
-    tx.appendChild(el('div', 'pnm', c.name || c.code));
-    const bits = [roleName(c.role)];
-    if (c.creator) bits.push(t('by {author}', { author: c.creator }));
-    bits.push(String(c.code || '').toUpperCase());
-    tx.appendChild(el('div', 'psub', bits.join(' · ')));
-    if (c.basedOn) tx.appendChild(el('div', 'ptag', t('Remix of {code}', { code: String(c.basedOn).toUpperCase() })));
-    if (c.replaces) tx.appendChild(el('div', 'ptag', t('Replaces {name}', { name: templateName(c.replaces) })));
-    r.appendChild(tx);
-    r.appendChild(btn(c.replaces ? t('Change target') : t('Replace a town NPC'), 'sm', () => cardTargetDialog(c), 'user'));
-    r.appendChild(ibtn('remix', t('Remix as new project'), () => remixInstalled(c.code), 'ghost'));
-    r.appendChild(ibtn('trash', t('Remove'), () => confirmDialog(t('Remove {name}?', { name: c.name || c.code }),
-      t('Saves that contain this NPC lose it the next time they load.'), t('Remove'), () => {
-        const res = call('cards.remove', c.code);
-        if (!res || res.ok === false) toast(errText(res && res.error), 'bad');
-        else { console.log('[personify] card ' + c.code + ' removed'); toast(t('Card removed.'), 'ok'); }
-        goStart();
-      }, true), 'ghost'));
-    sc.appendChild(r);
-  }
+function installedRow(c) {
+  const r = el('div', 'krow');
+  const tx = el('div', 'pt');
+  tx.appendChild(el('div', 'pnm', c.name || c.code));
+  const bits = [roleName(c.role)];
+  if (c.creator) bits.push(t('by {author}', { author: c.creator }));
+  bits.push(String(c.code || '').toUpperCase());
+  tx.appendChild(el('div', 'psub', bits.join(' · ')));
+  if (c.basedOn) tx.appendChild(el('div', 'ptag', t('Remix of {code}', { code: String(c.basedOn).toUpperCase() })));
+  if (c.replaces) tx.appendChild(el('div', 'ptag', t('Replaces {name}', { name: templateName(c.replaces) })));
+  r.appendChild(tx);
+  r.appendChild(btn(c.replaces ? t('Change target') : t('Replace a town NPC'), 'sm', () => cardTargetDialog(c), 'user'));
+  r.appendChild(ibtn('remix', t('Remix as new project'), () => remixInstalled(c.code), 'ghost'));
+  r.appendChild(ibtn('trash', t('Remove'), () => confirmDialog(t('Remove {name}?', { name: c.name || c.code }),
+    t('Saves that contain this NPC lose it the next time they load.'), t('Remove'), () => {
+      const res = call('cards.remove', c.code);
+      if (!res || res.ok === false) toast(errText(res && res.error), 'bad');
+      else { console.log('[personify] card ' + c.code + ' removed'); toast(t('Card removed.'), 'ok'); }
+      goStart();
+    }, true), 'ghost'));
+  return r;
 }
 
 function installCardFile(path) {
@@ -3234,7 +3382,15 @@ function slotRow(box, label, list, options, withTint) {
       renderFields();
     })));
   if (withTint && cur) {
-    const tintAt = v => { const next = clone(arr); next[idx].tint = v; delete next[idx].color; return [{ path: 'appearance.' + list, value: next }]; };
+    const tintAt = v => {
+      // The list as it is now: another piece's colour may have changed since this row was drawn.
+      const next = clone(getPath(npcById(n.id), 'appearance.' + list) || arr);
+      const at = next.findIndex(l => l && l.path === cur.path);
+      if (at < 0) { console.warn('[personify] ' + cur.path + ' left ' + list + ' before its colour was set'); return []; }
+      next[at].tint = v;
+      delete next[at].color;
+      return [{ path: 'appearance.' + list, value: next }];
+    };
     row.appendChild(colorEl(tintOf(cur), v => write(tintAt(v), { live: true }), v => write(tintAt(v))));
   }
   return row;
@@ -3286,7 +3442,17 @@ function layerRow(box, n, list, arr, i, opts) {
   const r = el('div', 'lr');
   r.setAttribute('data-path', 'appearance.' + list);
   r.appendChild(el('div', 'lrn', l.file ? l.file : nameOfPath(l.path)));
-  const tintAt = v => { const next = clone(arr); next[i].tint = v; delete next[i].color; return [{ path: 'appearance.' + list, value: next }]; };
+  const tintAt = v => {
+    // The list as it is now: another layer's colour may have changed since this row was drawn.
+    const next = clone(getPath(npcById(n.id), 'appearance.' + list) || arr);
+    if (!next[i] || next[i].path !== l.path || next[i].file !== l.file) {
+      console.warn('[personify] layer ' + i + ' of ' + list + ' changed before its colour was set');
+      return [];
+    }
+    next[i].tint = v;
+    delete next[i].color;
+    return [{ path: 'appearance.' + list, value: next }];
+  };
   r.appendChild(colorEl(tintOf(l), v => write(tintAt(v), { live: true }), v => write(tintAt(v))));
   if (opts.visible !== false) {
     r.appendChild(sw(true, () => {
@@ -4198,8 +4364,23 @@ host.on('faces.ready', p => {
   }
   console.log('[personify] ' + n + ' rendered face(s) arrived');
   if (ui.screen === 'start') renderStart();
-  else if (ui.screen === 'editor') { renderList(); renderFields(); }
+  else if (ui.screen === 'editor') {
+    renderList();
+    // On the Look area only the head picture changes: a full redraw would close an open colour picker under the
+    // player's cursor (faces render right after a colour change) and drop its colour (issue #96).
+    if (st.area === 'look') refreshHeadFace(); else renderFields();
+  }
 });
+
+function refreshHeadFace() {
+  if (!E || multi()) return;
+  const n = npcById(st.active);
+  const old = E.fhead && E.fhead.querySelector('.face.big');
+  if (!n || !old) { renderFields(); return; }
+  const f = faceEl(n.name || n.id, st.faces[n.id], 'big');
+  old.replaceChildren();
+  for (const c of Array.from(f.children)) old.appendChild(c);
+}
 host.on('editor.back', () => back());
 host.on('editor.key', p => {
   const x = parsePayload(p, 'editor.key');

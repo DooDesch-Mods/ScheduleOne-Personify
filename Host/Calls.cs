@@ -286,6 +286,7 @@ namespace Personify.Host
 
             On("cards.export", a => CardsBridge.StartExport(Need().Project, a));
             On("cards.exports", _ => CardsBridge.Exports());
+            On("cards.thumbs", a => CardsBridge.RequestThumbs(string.IsNullOrWhiteSpace(a) ? new JArray() : JArray.Parse(a)));
             On("cards.installed", _ => CardsBridge.Installed());
             On("cards.remove", a => CardsBridge.Remove(a));
             On("cards.import", a => CardsBridge.ImportFile(a));

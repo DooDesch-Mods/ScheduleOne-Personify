@@ -196,6 +196,10 @@ textarea.inp { height: 72px; padding: 9px 12px; }
 .stab.on { color: var(--tx); border-bottom: 3px solid var(--neon); }
 .cgh { font-size: 18px; font-weight: 800; margin-top: 10px; flex: none; }
 .cgrid { gap: 18px; padding-bottom: 8px; flex: none; }
+.vhost { flex-grow: 1; min-height: 0; gap: 8px; }
+.vl.cards { flex-grow: 1; }
+.crow { flex-wrap: nowrap; padding-bottom: 0; align-items: flex-start; }
+.kwrap { flex: none; }
 .ccard { width: 216px; padding: 10px; gap: 10px; border-radius: 12px; background-color: var(--s1); flex: none; }
 .cpic { width: 196px; height: 274px; border-radius: 6px; background-color: var(--s0); justify-content: center; align-items: center; overflow: hidden; }
 .cpic img { width: 196px; height: 274px; }

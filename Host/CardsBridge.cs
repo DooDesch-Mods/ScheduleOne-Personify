@@ -76,6 +76,7 @@ namespace Personify.Host
                 try { a(); }
                 catch (Exception e) { Core.Log.Error($"[cards] a vault answer failed on the main thread ({e.GetType().Name}: {e.Message})."); }
             }
+            TickThumbs();
 
             if (_job == null || Faces.Rendering) return;
             var j = _job;
@@ -468,7 +469,12 @@ namespace Personify.Host
 
         // ---- exported and installed cards --------------------------------------------------------------------------
 
-        /// <summary>Cards this editor wrote, newest first, with a picture for each.</summary>
+        /// <summary>
+        /// Cards this editor wrote, newest first. No pictures: a full card is 900 x 1260, and publishing every one
+        /// stalled the editor for seconds with a hundred cards (issue #95). <c>thumb</c> is set when the small picture
+        /// is already shown this session; the page asks for the rest through <see cref="RequestThumbs"/>, only for
+        /// the tiles it draws.
+        /// </summary>
         internal static JArray Exports()
         {
             var list = new JArray();
@@ -476,26 +482,188 @@ namespace Personify.Host
             var index = LoadIndex();
             var byFile = index.Properties().Select(pr => pr.Value as JObject).Where(o => o != null)
                 .GroupBy(o => (string)o["file"] ?? "").ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var fi in new DirectoryInfo(ExportDir).GetFiles("*.png").OrderByDescending(f => f.LastWriteTimeUtc))
             {
                 byFile.TryGetValue(fi.Name, out var info);
                 string code = (string)info?["code"];
+                string thumb = ThumbName(fi);
+                names.Add(thumb);
                 list.Add(new JObject
                 {
                     ["file"] = fi.Name, ["path"] = fi.FullName, ["code"] = code, ["name"] = (string)info?["name"] ?? Path.GetFileNameWithoutExtension(fi.Name),
                     ["role"] = (string)info?["role"], ["sizeKb"] = fi.Length / 1024, ["writtenAt"] = fi.LastWriteTimeUtc.ToString("o"),
-                    ["url"] = PublishFile(fi),
+                    ["thumb"] = Thumbs.Contains(thumb) ? "s1://" + thumb : null,
                 });
             }
+            PruneThumbs(names);
             return list;
         }
 
-        private static string PublishFile(FileInfo fi)
+        // ---- small pictures of exported cards -----------------------------------------------------------------------
+
+        /// <summary>A thumbnail is the card reduced by this factor: 900 x 1260 becomes 300 x 420, enough for the
+        /// 196 x 274 tile up to a 1.5x page scale.</summary>
+        private const int ThumbFactor = 3;
+        /// <summary>Thumbnails shown per frame; each one is a small PNG decode and texture upload in Sideload.</summary>
+        private const int ThumbsPerFrame = 3;
+
+        private static string ThumbDir => Path.Combine(Paths.Root, "CardThumbs");
+
+        private sealed class ThumbResult { public string Path, Name, Error; public byte[] Png; public bool Made; }
+
+        private static readonly ConcurrentQueue<ThumbResult> ThumbsDone = new ConcurrentQueue<ThumbResult>();
+        private static readonly HashSet<string> ThumbsQueued = new HashSet<string>(StringComparer.Ordinal);
+        private static JObject _thumbBatch = new JObject();
+        private static float _thumbBatchSince;
+        private static int _thumbsMade, _thumbsCached, _thumbsFailed;
+
+        // Name and cache file follow the card file's path, time and size, so a re-exported card gets a new picture.
+        private static string ThumbName(FileInfo fi) => "cardthumb-" + Fnv(fi.FullName + "|" + fi.LastWriteTimeUtc.Ticks + "|" + fi.Length);
+
+        /// <summary>
+        /// The page asks for the thumbnails of the tiles it draws (<paramref name="arg"/>: card file paths). Shown ones
+        /// answer at once in <c>ready</c>; the rest are read from the cache or reduced from the card on a worker
+        /// thread and arrive as the event "cards.thumbs" { path: url, or null after a logged failure }.
+        /// </summary>
+        internal static JObject RequestThumbs(JToken arg)
         {
-            string name = "cardfile-" + Fnv(fi.FullName + "|" + fi.LastWriteTimeUtc.Ticks);
-            if (Thumbs.Contains(name)) return "s1://" + name;
-            try { EditorHost.PublishImage(name, File.ReadAllBytes(fi.FullName)); Thumbs.Add(name); return "s1://" + name; }
-            catch (Exception e) { Core.Log.Warning($"[cards] showing {fi.Name} failed: {e.Message}"); return null; }
+            FindCodec();
+            var ready = new JObject();
+            int queued = 0;
+            string root = Path.GetFullPath(ExportDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            foreach (var tok in arg as JArray ?? new JArray())
+            {
+                string path = (string)tok;
+                if (string.IsNullOrEmpty(path)) continue;
+                string full;
+                try { full = Path.GetFullPath(path); }
+                catch (Exception e) { Core.Log.Warning($"[cards] thumbnail for '{path}' refused: {e.Message}"); ready[path] = null; continue; }
+                if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                {
+                    Core.Log.Warning($"[cards] thumbnail for {full} refused: not in the card folder.");
+                    ready[path] = null;
+                    continue;
+                }
+                var fi = new FileInfo(full);
+                if (!fi.Exists) { Core.Log.Warning($"[cards] thumbnail for {full}: the file is gone."); ready[path] = null; continue; }
+                string name = ThumbName(fi);
+                if (Thumbs.Contains(name)) { ready[path] = "s1://" + name; continue; }
+                if (!ThumbsQueued.Add(name)) continue;
+                string cache = Path.Combine(ThumbDir, name + ".png");
+                queued++;
+                Task.Run(() => ThumbsDone.Enqueue(MakeThumb(path, full, cache, name)));
+            }
+            if (queued > 0) Core.Log.Msg($"[cards] {queued} card thumbnail(s) queued, {ready.Count} already shown.");
+            return new JObject { ["ok"] = true, ["ready"] = ready };
+        }
+
+        // Worker thread: no Unity calls and no logging here; the main thread logs the outcome.
+        private static ThumbResult MakeThumb(string path, string full, string cache, string name)
+        {
+            var r = new ThumbResult { Path = path, Name = name };
+            try
+            {
+                if (File.Exists(cache)) { r.Png = File.ReadAllBytes(cache); return r; }
+                if (_decode == null || _encode == null) { r.Png = File.ReadAllBytes(full); return r; }
+                r.Png = Shrink(File.ReadAllBytes(full));
+                r.Made = true;
+                Directory.CreateDirectory(ThumbDir);
+                string tmp = cache + ".tmp";
+                File.WriteAllBytes(tmp, r.Png);
+                if (File.Exists(cache)) File.Delete(tmp); else File.Move(tmp, cache);
+            }
+            catch (Exception e) { r.Error = e.GetType().Name + ": " + (e.InnerException?.Message ?? e.Message); }
+            return r;
+        }
+
+        private static MethodInfo _decode, _encode;
+        private static bool _codecLooked;
+
+        // Personnel's card PNG codec is pure managed code, so the reduction can run off the main thread. Looked up
+        // once on the main thread; without it the full card is shown, as before thumbnails.
+        private static void FindCodec()
+        {
+            if (_codecLooked) return;
+            _codecLooked = true;
+            _decode = GameData.PersonnelMethod("Personnel.Cards.CardPng", "Decode");
+            _encode = GameData.PersonnelMethod("Personnel.Cards.CardPng", "EncodeRgb");
+            if (_decode == null || _encode == null) Core.Log.Warning("[cards] Personnel has no card PNG codec; card tiles show the full card pictures.");
+        }
+
+        private static byte[] Shrink(byte[] png)
+        {
+            object img = _decode.Invoke(null, new object[] { png });
+            var t = img.GetType();
+            int w = (int)t.GetField("Width").GetValue(img), h = (int)t.GetField("Height").GetValue(img);
+            var rgba = (byte[])t.GetField("Rgba").GetValue(img);
+            int f = Math.Max(1, Math.Min(ThumbFactor, w / 300));
+            int ow = w / f, oh = h / f, n = f * f;
+            var dst = new byte[ow * oh * 4];
+            for (int y = 0; y < oh; y++)
+            for (int x = 0; x < ow; x++)
+            {
+                int r = 0, g = 0, b = 0;
+                for (int j = 0; j < f; j++)
+                {
+                    int row = ((y * f + j) * w + x * f) * 4;
+                    for (int i = 0; i < f; i++) { int k = row + i * 4; r += rgba[k]; g += rgba[k + 1]; b += rgba[k + 2]; }
+                }
+                int o = (y * ow + x) * 4;
+                dst[o] = (byte)(r / n); dst[o + 1] = (byte)(g / n); dst[o + 2] = (byte)(b / n); dst[o + 3] = 255;
+            }
+            return (byte[])_encode.Invoke(null, new object[] { ow, oh, dst });
+        }
+
+        // Main thread, every frame: shows finished thumbnails, a few per frame, and tells the page in batches so a
+        // screenful of tiles costs one page update instead of one per picture.
+        private static void TickThumbs()
+        {
+            for (int i = 0; i < ThumbsPerFrame && ThumbsDone.TryDequeue(out var r); i++)
+            {
+                ThumbsQueued.Remove(r.Name);
+                if (r.Error != null) Core.Log.Warning($"[cards] thumbnail of {r.Path}: {r.Error}" + (r.Png != null ? " (shown, not cached)." : "."));
+                if (r.Png == null) { _thumbsFailed++; _thumbBatch[r.Path] = null; continue; }
+                try
+                {
+                    EditorHost.PublishImage(r.Name, r.Png);
+                    Thumbs.Add(r.Name);
+                    _thumbBatch[r.Path] = "s1://" + r.Name;
+                    if (r.Made) _thumbsMade++; else _thumbsCached++;
+                }
+                catch (Exception e)
+                {
+                    _thumbsFailed++;
+                    _thumbBatch[r.Path] = null;
+                    Core.Log.Error($"[cards] showing the thumbnail of {r.Path} failed ({e.GetType().Name}: {e.Message}).");
+                }
+                if (_thumbBatch.Count == 1) _thumbBatchSince = Time.realtimeSinceStartup;
+            }
+            if (_thumbBatch.Count == 0) return;
+            bool drained = ThumbsQueued.Count == 0 && ThumbsDone.IsEmpty;
+            if (!drained && Time.realtimeSinceStartup - _thumbBatchSince < 0.4f) return;
+            var batch = _thumbBatch;
+            _thumbBatch = new JObject();
+            EditorHost.Emit("cards.thumbs", batch);
+            if (drained)
+            {
+                Core.Log.Msg($"[cards] card thumbnails shown: {_thumbsMade} made, {_thumbsCached} from the cache, {_thumbsFailed} failed.");
+                _thumbsMade = _thumbsCached = _thumbsFailed = 0;
+            }
+        }
+
+        // Cached thumbnails of cards that are gone or changed.
+        private static void PruneThumbs(HashSet<string> keep)
+        {
+            if (!Directory.Exists(ThumbDir)) return;
+            int removed = 0;
+            foreach (string file in Directory.GetFiles(ThumbDir, "cardthumb-*.png"))
+            {
+                if (keep.Contains(Path.GetFileNameWithoutExtension(file))) continue;
+                try { File.Delete(file); removed++; }
+                catch (Exception e) { Core.Log.Warning($"[cards] removing the old thumbnail {file} failed: {e.Message}"); }
+            }
+            if (removed > 0) Core.Log.Msg($"[cards] {removed} old card thumbnail(s) removed.");
         }
 
         internal static JToken Installed() => Parse((string)Invoke("List"), "installed cards");

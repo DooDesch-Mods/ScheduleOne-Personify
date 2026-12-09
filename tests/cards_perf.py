@@ -17,6 +17,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,8 @@ p.add_argument("--boot", action="store_true", help="start the slot in the main m
 p.add_argument("--keep-running", action="store_true", help="leave the game running at the end")
 p.add_argument("--max-switch-ms", type=float, default=0, help="FAIL when the Cards tab render is slower (0 = report only)")
 p.add_argument("--max-mutation-ms", type=float, default=0, help="FAIL when a toast render is slower (0 = report only)")
+p.add_argument("--snitch", type=int, default=0,
+               help="switch Projects -> Cards this many times and read Snitch's stutter line for each (needs Snitch)")
 a = p.parse_args()
 
 results = []
@@ -59,7 +62,7 @@ def log(msg):
 if a.boot:
     session = os.path.join(ROOT, "Workspace", "tools", "session", "session.ps1")
     argv = ["pwsh", "-NoProfile", "-File", session, "-Slot", a.slot, "-Save", "0", "-NoApp",
-            "-Build", os.path.basename(REPO), "-Mods", "SideHustle,Personnel,NpcCards"]
+            "-Build", os.path.basename(REPO), "-Mods", "SideHustle,Personnel,NpcCards" + (",Snitch" if a.snitch else "")]
     log("session.ps1 " + " ".join(argv[5:]))
     if subprocess.call(argv) != 0:
         sys.exit("[perf] session.ps1 failed")
@@ -262,6 +265,42 @@ try:
     if a.max_switch_ms:
         check("cards tab render under %.0f ms" % a.max_switch_ms, (v.get("lastRenderMs") or 1e9) <= a.max_switch_ms,
               "%.1f ms, %s boxes" % (v.get("lastRenderMs") or -1, v.get("boxes")))
+
+    # --- Snitch: the frame hitch of each later switch to Cards, as Snitch reports it ---
+    if a.snitch:
+        stutter = re.compile(r"\[snitch\] stutter ([\d.]+) ms.*?cause: (.*?) \+([\d.]+)(?: \| mod: (\S+))?")
+        g.call("run_console_command", {"command": "snitch start"})
+        log("snitch start sent; waiting 10 s for its frame median and probes")
+        time.sleep(10)
+        hitches = []
+        for i in range(a.snitch):
+            ev("setStartTab('projects'); 'ok'")
+            time.sleep(1.5)
+            path = g.log_path()
+            start = os.path.getsize(path)
+            fr = Frames(2)
+            fr.start()
+            time.sleep(0.2)
+            ev("setStartTab('cards'); 'ok'")
+            fr.join()
+            time.sleep(0.5)
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                fh.seek(start)
+                lines = [x for x in fh.read().splitlines() if "[snitch] stutter" in x]
+            worst = None
+            for x in lines:
+                m = stutter.search(x)
+                if m and (worst is None or float(m.group(1)) > worst["ms"]):
+                    worst = {"ms": float(m.group(1)), "cause": m.group(2), "causeMs": float(m.group(3)),
+                             "mod": m.group(4) or ""}
+            frm = frames_summary(fr.result) or {}
+            hitches.append({"snitch": worst, "maxFrameMs": frm.get("maxMs") or frm.get("worstMs")})
+            log("snitch switch %d: %s" % (i + 1, json.dumps(hitches[-1])))
+        out["snitch"] = hitches
+        seen = [h["snitch"]["ms"] for h in hitches if h["snitch"]]
+        big = [h for h in hitches if (h["maxFrameMs"] or 0) > 50]
+        check("snitch reported every switch hitch over 50 ms", all(h["snitch"] for h in big),
+              "%d of %d switches with a stutter line: %s ms" % (len(seen), len(hitches), seen))
 
     # --- one unrelated DOM change while Cards is shown ---
     renders = []

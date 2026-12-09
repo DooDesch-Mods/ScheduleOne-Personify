@@ -3,6 +3,13 @@
 All notable changes to Personify are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [2.6.1] - 2026-12-09
+
+### Fixed
+
+- The editor no longer stutters with many NPC cards, and the Cards tab opens at once with 100+ cards.
+- Clothing and accessory colours stay as picked. Picking a colour for a second piece reset the first one to white.
+
 ## [2.6.0] - 2026-12-07
 
 ### Added

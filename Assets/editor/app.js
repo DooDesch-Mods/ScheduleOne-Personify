@@ -203,6 +203,7 @@ function packTarget(path) {
 // { path, value } or { path, unset:true }. `live` marks an intermediate value while a slider or colour is dragged.
 function write(changes, opt) {
   opt = opt || {};
+  if (!changes || changes.length === 0) { console.warn('[personify] write ignored, nothing to change'); return false; }
   if (!st.project) { console.warn('[personify] write ignored, no project open'); return false; }
   const ids = opt.pack ? [] : (opt.ids || targets());
   if (!opt.pack && ids.length === 0) { console.warn('[personify] write ignored, no NPC selected'); return false; }
@@ -362,16 +363,34 @@ function selectEl(options, value, onChange, opts) {
   return s;
 }
 
+// Sideload's picker reports `change` only when it is closed; when the control leaves the page first (a redraw of the
+// fields) no `change` comes, and the throttled live value can be an older one. So the colour is also committed
+// once the picking stops for a moment, and every value is committed once (issue #96).
+const COLOR_SETTLE_MS = 400;
 function colorEl(value, onLive, onCommit) {
   const c = el('input', 'col');
   c.setAttribute('type', 'color');
   c.value = hex6(value);
   let last = 0;
+  let sent = hex6(value).toUpperCase();
+  let pending = null;
+  let timer = null;
+  const commit = v => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    pending = null;
+    if (!v || v === sent) return;
+    sent = v;
+    onCommit(v);
+  };
   c.addEventListener('input', e => {
+    const v = valueOf(e).toUpperCase();
     const now = Date.now();
-    if (onLive && now - last > 120) { last = now; onLive(valueOf(e).toUpperCase()); }
+    if (onLive && now - last > 120) { last = now; onLive(v); }
+    pending = v;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { if (pending) commit(pending); }, COLOR_SETTLE_MS);
   });
-  c.addEventListener('change', e => onCommit(valueOf(e).toUpperCase()));
+  c.addEventListener('change', e => commit(valueOf(e).toUpperCase()));
   return c;
 }
 
@@ -3363,7 +3382,15 @@ function slotRow(box, label, list, options, withTint) {
       renderFields();
     })));
   if (withTint && cur) {
-    const tintAt = v => { const next = clone(arr); next[idx].tint = v; delete next[idx].color; return [{ path: 'appearance.' + list, value: next }]; };
+    const tintAt = v => {
+      // The list as it is now: another piece's colour may have changed since this row was drawn.
+      const next = clone(getPath(npcById(n.id), 'appearance.' + list) || arr);
+      const at = next.findIndex(l => l && l.path === cur.path);
+      if (at < 0) { console.warn('[personify] ' + cur.path + ' left ' + list + ' before its colour was set'); return []; }
+      next[at].tint = v;
+      delete next[at].color;
+      return [{ path: 'appearance.' + list, value: next }];
+    };
     row.appendChild(colorEl(tintOf(cur), v => write(tintAt(v), { live: true }), v => write(tintAt(v))));
   }
   return row;
@@ -3415,7 +3442,17 @@ function layerRow(box, n, list, arr, i, opts) {
   const r = el('div', 'lr');
   r.setAttribute('data-path', 'appearance.' + list);
   r.appendChild(el('div', 'lrn', l.file ? l.file : nameOfPath(l.path)));
-  const tintAt = v => { const next = clone(arr); next[i].tint = v; delete next[i].color; return [{ path: 'appearance.' + list, value: next }]; };
+  const tintAt = v => {
+    // The list as it is now: another layer's colour may have changed since this row was drawn.
+    const next = clone(getPath(npcById(n.id), 'appearance.' + list) || arr);
+    if (!next[i] || next[i].path !== l.path || next[i].file !== l.file) {
+      console.warn('[personify] layer ' + i + ' of ' + list + ' changed before its colour was set');
+      return [];
+    }
+    next[i].tint = v;
+    delete next[i].color;
+    return [{ path: 'appearance.' + list, value: next }];
+  };
   r.appendChild(colorEl(tintOf(l), v => write(tintAt(v), { live: true }), v => write(tintAt(v))));
   if (opts.visible !== false) {
     r.appendChild(sw(true, () => {
@@ -4327,8 +4364,23 @@ host.on('faces.ready', p => {
   }
   console.log('[personify] ' + n + ' rendered face(s) arrived');
   if (ui.screen === 'start') renderStart();
-  else if (ui.screen === 'editor') { renderList(); renderFields(); }
+  else if (ui.screen === 'editor') {
+    renderList();
+    // On the Look area only the head picture changes: a full redraw would close an open colour picker under the
+    // player's cursor (faces render right after a colour change) and drop its colour (issue #96).
+    if (st.area === 'look') refreshHeadFace(); else renderFields();
+  }
 });
+
+function refreshHeadFace() {
+  if (!E || multi()) return;
+  const n = npcById(st.active);
+  const old = E.fhead && E.fhead.querySelector('.face.big');
+  if (!n || !old) { renderFields(); return; }
+  const f = faceEl(n.name || n.id, st.faces[n.id], 'big');
+  old.replaceChildren();
+  for (const c of Array.from(f.children)) old.appendChild(c);
+}
 host.on('editor.back', () => back());
 host.on('editor.key', p => {
   const x = parsePayload(p, 'editor.key');

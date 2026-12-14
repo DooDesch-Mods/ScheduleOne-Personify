@@ -545,12 +545,23 @@ function closeMenu() { if (!menuNode) return false; menuNode.remove(); menuNode 
 // or o.heightOf(item) when the rows differ (the window then moves by whole rows). o.onWidth(w) hears the list's
 // width once it is known and when it changes; o.onOff(off) hears the first shown row after each draw.
 const lists = new Set();
+
+// Sideload hands the wheel to the first wired element under the pointer (a row with a click handler or a hover style) and
+// only passes it on when that element listens for `wheel`. The list's own listener sits on the box, so every element of a
+// row gets a listener that does nothing, which lets the notch bubble up to the box.
+const passWheel = () => {};
+function passWheelThrough(node) {
+  node.addEventListener('wheel', passWheel);
+  for (const c of Array.from(node.children)) passWheelThrough(c);
+}
+
 function vlist(o) {
   const box = el('div', 'vl' + (o.cls ? ' ' + o.cls : ''));
   const rows = el('div', 'vlr');
   const bar = el('div', 'vlb');
   const thumb = el('div', 'vlt');
   bar.appendChild(thumb);
+  passWheelThrough(bar);
   box.appendChild(rows);
   box.appendChild(bar);
   const v = { box, items: [], off: 0, h: 0, w: 0 };
@@ -592,6 +603,7 @@ function vlist(o) {
     for (let i = v.off; i < end; i++) {
       const r = o.build(v.items[i], i);
       r.style.height = hOf(v.items[i]) + 'px';
+      passWheelThrough(r);
       rows.appendChild(r);
     }
     const over = v.off > 0 || end < v.items.length;

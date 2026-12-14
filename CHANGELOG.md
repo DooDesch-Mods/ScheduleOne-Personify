@@ -3,6 +3,11 @@
 All notable changes to Personify are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [2.6.2] - 2026-12-14
+
+### Fixed
+- The NPC list, the picker dialogs and the card lists in the editor scroll with the mouse wheel again.
+
 ## [2.6.1] - 2026-12-09
 
 ### Fixed

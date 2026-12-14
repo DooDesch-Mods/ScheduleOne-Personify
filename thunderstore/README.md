@@ -13,12 +13,12 @@
 > preview, test them next to you in your save, and publish a ready-to-upload **Personnel** NPC pack.
 > Opens from the **Side Hustle** hub on the main menu.
 
-![Version](https://img.shields.io/badge/version-2.6.1-blue)
+![Version](https://img.shields.io/badge/version-2.6.2-blue)
 ![Game](https://img.shields.io/badge/game-Schedule%20I-purple)
 ![MelonLoader](https://img.shields.io/badge/MelonLoader-0.7.3+-green)
 ![S1API](https://img.shields.io/badge/S1API-required-orange)
-![Sideload](https://img.shields.io/badge/Sideload-1.37.0+-yellow)
-![Personnel](https://img.shields.io/badge/Personnel-2.9.2+-yellow)
+![Sideload](https://img.shields.io/badge/Sideload-1.38.2+-yellow)
+![Personnel](https://img.shields.io/badge/Personnel-2.9.5+-yellow)
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de) [![Polyfill](https://polyfill.doomods.com/badge/personify.svg)](https://polyfill.doomods.com/mod/personify)
 
 [![MLVScan Personify.dll](https://mlvscan.com/attestations/att_LilhSHO0H4GjEC5yXdK49AKf/badge.svg)](https://mlvscan.com/attestations/att_LilhSHO0H4GjEC5yXdK49AKf)
@@ -53,7 +53,7 @@
 ## Requirements
 
 - **Schedule I** (IL2CPP) with **MelonLoader 0.7.3+**.
-- **S1API**, **Side Hustle**, **Sideload** 1.37.0+ and **Personnel** 2.9.2+ (pulled in as dependencies).
+- **S1API**, **Side Hustle**, **Sideload** 1.38.2+ and **Personnel** 2.9.5+ (pulled in as dependencies).
 - Optional: **Inkorporated** (tattoo packs in the editor).
 
 ## Usage

@@ -69,7 +69,8 @@ namespace Personify.Project
             return null;
         }
 
-        public bool HasBuilding(string name) => !string.IsNullOrWhiteSpace(name) && _buildings.Contains(name.Trim());
+        /// <summary>True when the world has the building, also under its name in another game version.</summary>
+        public bool HasBuilding(string name) => RenamedBuildings.Find(name, _buildings.Contains) != null;
     }
 
     /// <summary>One NPC the game knows, read from the NPC catalog Personnel writes on save load.</summary>
@@ -230,13 +231,13 @@ namespace Personify.Project
                 foreach (var step in schedule)
                 {
                     string building = (string)step?["building"];
-                    if (building != null && step["doorIndex"] == null && doorless.Contains(building)
+                    if (building != null && step["doorIndex"] == null && RenamedBuildings.Find(building, doorless.Contains) != null
                         && string.Equals((string)step["type"], "stayInBuilding", StringComparison.OrdinalIgnoreCase))
                         Add(list, "warning", "building_no_door", i, "routine", "schedule", building, "No NPC can enter this building; the step is skipped.");
                 }
 
             string home = (string)n["dealer"]?["home"];
-            if (home != null && doorless.Contains(home))
+            if (home != null && RenamedBuildings.Find(home, doorless.Contains) != null)
                 Add(list, "warning", "building_no_door", i, "role", "dealer.home", home, "No NPC can enter the dealer's home.");
         }
 

@@ -140,6 +140,22 @@ try
     Check("a path to a chair under the seat set warns", seatMiss.Exists(x => x.npc == 0 && x.step == 1));
     Check("an unknown building warns", bldMiss.Exists(x => x.npc == 0 && x.step == 2 && x.arg == "Hyland Medical"));
     Check("case, suffix and name matches do not warn", !refProblems.Exists(x => x.npc == 1), string.Join("; ", refProblems.ConvertAll(x => x.code + "@" + x.npc + "/" + x.step)));
+
+    // Buildings renamed in game 0.4.8: either name is found in a world of either version.
+    string[] names047 = { "Cafe", "Chemical Plant A", "Boutique Store" }, names048 = { "The Butter Box", "Koyama Chemical Company", "Bleuball's Boutique" };
+    var world047 = new WorldRefs(null, names047);
+    var world048 = new WorldRefs(null, names048);
+    Check("old building names are found on 0.4.8", Array.TrueForAll(names047, world048.HasBuilding) && world048.HasBuilding(" chemical plant a "));
+    Check("new building names are found on 0.4.7", Array.TrueForAll(names048, world047.HasBuilding));
+    Check("a name of neither version is not found", !world048.HasBuilding("Hyland Medical") && !world048.HasBuilding(""));
+    var inWorld = RenamedBuildings.InWorld(new HashSet<string>(names048, StringComparer.OrdinalIgnoreCase));
+    Check("the editor gets the current name for an old one", inWorld.Count == 3 && inWorld["cafe"] == "The Butter Box" && inWorld["chemical plant a"] == "Koyama Chemical Company");
+    var moved = ProjectFiles.Create("Moved", "");
+    moved.Npcs.Add(new JObject { ["id"] = "mov_a", ["name"] = "A", ["schedule"] = JArray.Parse(
+        "[{\"type\":\"stayInBuilding\",\"time\":\"19:27\",\"building\":\"Chemical Plant A\"},{\"type\":\"stayInBuilding\",\"time\":\"12:00\",\"building\":\"Boutique Store\"}]") });
+    var movedProblems = Problems.Check(moved, null, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Bleuball's Boutique" }, world048);
+    Check("a renamed building gives no missing warning", !movedProblems.Exists(x => x.code == "building_missing"));
+    Check("a renamed building without a door warns about the door", movedProblems.FindAll(x => x.code == "building_no_door").Count == 1);
     Check("without a captured world no seat warning", !Problems.Check(rp2).Exists(x => x.code == "seat_missing" || x.code == "building_missing"));
 
     // 4. Install, state, rename, blocked.

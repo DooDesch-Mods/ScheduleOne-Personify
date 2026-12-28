@@ -25,6 +25,8 @@ namespace Personify.Host
                 ["hasWorld"] = w != null,
                 ["hasNpcs"] = npcs != null,
                 ["buildings"] = new JArray((w?.Places.Where(p => p.Kind == "building" && !p.NoDoor).Select(p => p.Name).Distinct().OrderBy(n => n) ?? Enumerable.Empty<string>()).ToArray<object>()),
+                ["renamedBuildings"] = JObject.FromObject(Personify.Project.RenamedBuildings.InWorld(
+                    new HashSet<string>(w?.Places.Where(p => p.Kind == "building").Select(p => p.Name) ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase))),
                 ["regions"] = new JArray((w?.RegionNames ?? new System.Collections.Generic.List<string>()).ToArray<object>()),
                 ["npcs"] = new JArray((npcs ?? new System.Collections.Generic.List<GameData.CatalogNpc>()).Select(n => new JObject
                 {

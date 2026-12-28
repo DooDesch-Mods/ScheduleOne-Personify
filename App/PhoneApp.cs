@@ -188,6 +188,10 @@ namespace Personify.App
         private static string Coords(double x, double y, double z) =>
             string.Format(CultureInfo.InvariantCulture, "{0:0.0}, {1:0.0}, {2:0.0}", x, y, z);
 
+        // A pack may carry the name the building had in another game version.
+        private static string BuildingName(string name) =>
+            RenamedBuildings.Find(name, n => Editor.World.WorldData.Current?.FindPlace("building", n) != null) ?? name;
+
         private static string Describe(JObject step)
         {
             string type = (string)step["type"] ?? "";
@@ -202,7 +206,7 @@ namespace Personify.App
                 "usevendingmachine" => "Use a vending machine",
                 _ => "Custom step",
             };
-            string where = (string)step["building"] ?? (string)step["parkingLot"] ?? (string)step["seatSet"];
+            string where = BuildingName((string)step["building"]) ?? (string)step["parkingLot"] ?? (string)step["seatSet"];
             if (string.IsNullOrEmpty(where) && step["position"] is JArray pos && pos.Count >= 3)
             {
                 try

@@ -2373,10 +2373,23 @@ function placeLine(row, text, button) {
   row.appendChild(line);
 }
 
+// The name the captured game version uses for a building; a pack may carry the name of another version.
+function buildingName(name) {
+  const renamed = (st.world && st.world.renamedBuildings) || {};
+  return (name && renamed[String(name).trim().toLowerCase()]) || name;
+}
+
+// Picker entries for the buildings. The entry of a renamed building keeps the name the pack carries as its value.
+function buildingOptions(current) {
+  const shown = buildingName(current);
+  return ((st.world && st.world.buildings) || []).map(x => [x === shown ? current : x, x]);
+}
+
 // Exact name first. Seats then match the way S1API finds them in the game: the full scene path or a path
 // suffix, case-insensitive, and a bare seat set name against the last path part.
 function placeByName(kind, name) {
   if (!name || !st.map) return null;
+  if (kind === 'building') name = buildingName(name);
   const exact = st.map.places.find(p => p.kind === kind && p.name === name);
   if (exact || kind !== 'seat') return exact || null;
   const want = String(name).trim().replace(/\\/g, '/').toLowerCase();
@@ -2578,9 +2591,9 @@ function homeOf(n) {
     const a = clockMinutes(s.time);
     const e = a + (Number(s.duration) || 0);
     if (a < 0) continue;
-    if ((NIGHT_MINUTE >= a && NIGHT_MINUTE < e) || (NIGHT_MINUTE + 1440 >= a && NIGHT_MINUTE + 1440 < e)) return s.building;
+    if ((NIGHT_MINUTE >= a && NIGHT_MINUTE < e) || (NIGHT_MINUTE + 1440 >= a && NIGHT_MINUTE + 1440 < e)) return buildingName(s.building);
   }
-  return (n.dealer && n.dealer.home) || null;
+  return buildingName(n.dealer && n.dealer.home) || null;
 }
 
 // Where a project NPC is drawn: its home's door, its start point, else the first place of its day.
@@ -3743,7 +3756,7 @@ function tasteFields(b) {
 function buildingRow(b, label, path) {
   const list = (st.world && st.world.buildings) || [];
   if (!list.length) return textRow(b, label, path, t('Building name'));
-  return selectRow(b, label, path, list.map(x => [x, x]), '', { none: true, noneLabel: t('No home') });
+  return selectRow(b, label, path, buildingOptions(readField(path, '').value), '', { none: true, noneLabel: t('No home') });
 }
 
 function dealerFields(b) {
@@ -4026,7 +4039,7 @@ function stepCard(s, i, steps) {
   if (s.type === 'stayInBuilding') {
     const r = field(T('Building'));
     const list = (st.world && st.world.buildings) || [];
-    if (list.length) r.appendChild(selectEl(list.map(x => [x, x]), s.building || '', v => edit(x => { if (v) x.building = v; else delete x.building; }), { none: true, noneLabel: t('Pick a building') }));
+    if (list.length) r.appendChild(selectEl(buildingOptions(s.building), s.building || '', v => edit(x => { if (v) x.building = v; else delete x.building; }), { none: true, noneLabel: t('Pick a building') }));
     else r.appendChild(textInput(s.building || '', t('Building name'), v => edit(x => { if (v.trim()) x.building = v.trim(); else delete x.building; })));
     r.appendChild(pickBtn('step', T('Pick on map')));
     if (st.expert) stepNumber(body, T('Door'), s, 'doorIndex', edit, true);
@@ -4096,7 +4109,7 @@ function stepCard(s, i, steps) {
 
 function describeStep(s) {
   switch (s.type) {
-    case 'stayInBuilding': return s.building || t('No building');
+    case 'stayInBuilding': return buildingName(s.building) || t('No building');
     case 'sit': {
       const p = placeByName('seat', s.seatSetPath);
       return p ? (p.label || p.name) : s.seatSet || s.seatSetPath || t('No seat');

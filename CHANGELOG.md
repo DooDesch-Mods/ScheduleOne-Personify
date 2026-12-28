@@ -3,6 +3,12 @@
 All notable changes to Personify are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [2.6.3] - 2026-12-28
+
+### Fixed
+
+- The editor no longer warns that the Cafe, Chemical Plant A and Boutique Store are not in the game. It shows their new names from game 0.4.8.
+
 ## [2.6.2] - 2026-12-14
 
 ### Fixed

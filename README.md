@@ -4,6 +4,8 @@
 
 **Download:** [Nexus Mods](https://www.nexusmods.com/schedule1/mods/2276) · [Thunderstore](https://thunderstore.io/c/schedule-i/p/DooDesch/Personify/) · [GitHub Releases](https://github.com/DooDesch-Mods/ScheduleOne-Personify/releases)
 
+> 🕕 **Updates on Thunderstore:** To avoid flooding Thunderstore with small releases, I upload there at most once a day, so it can be a bit behind. If you want the newest version right away, get it from [Nexus Mods](https://www.nexusmods.com/schedule1/mods/2276) or [GitHub](https://github.com/DooDesch-Mods/ScheduleOne-Personify/releases/latest).
+
 > Build your own NPCs inside the game - look, role, daily routine and contacts - with a live 3D
 > preview, test them next to you in your save, and publish a ready-to-upload
 > [Personnel](https://www.nexusmods.com/schedule1/mods/2275) NPC pack. Opens from the

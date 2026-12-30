@@ -126,6 +126,21 @@ Tips:
 No settings. Projects are stored under `UserData/Personify/Projects/`, exports under
 `UserData/Personify/Exports/`. Projects from 1.x open as they are.
 
+## Build it yourself
+
+You need Windows, the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), and Schedule I with MelonLoader and
+this mod's requirements installed. Start the game once with them, then run this in an empty folder:
+
+```powershell
+git clone https://github.com/DooDesch-Mods/ScheduleOne-Stash Stash
+git clone https://github.com/DooDesch-Mods/ScheduleOne-Personify
+powershell -ExecutionPolicy Bypass -File Stash/tools/copy-game-libs.ps1 -GameRoot "C:\Program Files (x86)\Steam\steamapps\common\Schedule I"
+dotnet build ScheduleOne-Personify -c Release
+```
+
+The DLL is in `ScheduleOne-Personify/bin/Release/net6.0/`. [Stash](https://github.com/DooDesch-Mods/ScheduleOne-Stash) holds the build files my mods share, and the
+script copies the DLLs you need out of your own game. Pull requests are welcome.
+
 ## Use as a dependency
 
 Personify is a finished mod and has no public API. If your mod needs part of what it does, ask first instead of copying its code.
